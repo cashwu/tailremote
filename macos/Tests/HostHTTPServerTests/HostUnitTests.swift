@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import XCTest
+
 @testable import TailRemote
 
 final class MacPolicyTests: XCTestCase {
@@ -112,7 +113,9 @@ final class BinaryInputTests: XCTestCase {
         return data
     }
 
-    private static func makeButtonFrame(down: Bool, mods: UInt8 = 0, button: UInt8 = 0, x: UInt16, y: UInt16, seq: UInt32) -> Data {
+    private static func makeButtonFrame(
+        down: Bool, mods: UInt8 = 0, button: UInt8 = 0, x: UInt16, y: UInt16, seq: UInt32
+    ) -> Data {
         var data = Data([down ? 0x02 : 0x03, mods, button])
         var xLE = x.littleEndian
         var yLE = y.littleEndian
@@ -123,7 +126,10 @@ final class BinaryInputTests: XCTestCase {
         return data
     }
 
-    private static func makeWheelFrame(mods: UInt8 = 0, isPixel: Bool = true, hasCoords: Bool = true, x: UInt16 = 0, y: UInt16 = 0, dx: Float, dy: Float) -> Data {
+    private static func makeWheelFrame(
+        mods: UInt8 = 0, isPixel: Bool = true, hasCoords: Bool = true, x: UInt16 = 0, y: UInt16 = 0, dx: Float,
+        dy: Float
+    ) -> Data {
         let flags: UInt8 = (isPixel ? 1 : 0) | (hasCoords ? 2 : 0)
         var data = Data([0x04, mods, flags])
         var xLE = x.littleEndian
@@ -292,15 +298,16 @@ final class BinaryInputTests: XCTestCase {
         }
 
         // Wheel with hasCoords=true must apply (x, y) to scroll event location
-        session.handleDirect(Self.makeWheelFrame(
-            mods: 0x01,
-            isPixel: true,
-            hasCoords: true,
-            x: 0x8000,
-            y: 0x4000,
-            dx: -12.5,
-            dy: 3.25
-        ))
+        session.handleDirect(
+            Self.makeWheelFrame(
+                mods: 0x01,
+                isPixel: true,
+                hasCoords: true,
+                x: 0x8000,
+                y: 0x4000,
+                dx: -12.5,
+                dy: 3.25
+            ))
         XCTAssertEqual(posted.count, 1)
         XCTAssertEqual(posted[0].type, .scrollWheel)
         let expectedX = 100.0 + Double(0x8000) / 65535.0 * 1000.0
@@ -309,15 +316,16 @@ final class BinaryInputTests: XCTestCase {
         XCTAssertEqual(posted[0].location.y, expectedY, accuracy: 0.5)
 
         // Wheel with hasCoords=false falls back to lastPointerLocation
-        session.handleDirect(Self.makeWheelFrame(
-            mods: 0x00,
-            isPixel: false,
-            hasCoords: false,
-            x: 0,
-            y: 0,
-            dx: 0,
-            dy: 5
-        ))
+        session.handleDirect(
+            Self.makeWheelFrame(
+                mods: 0x00,
+                isPixel: false,
+                hasCoords: false,
+                x: 0,
+                y: 0,
+                dx: 0,
+                dy: 5
+            ))
         XCTAssertEqual(posted.count, 2)
         XCTAssertEqual(posted[1].type, .scrollWheel)
         XCTAssertEqual(posted[1].location.x, expectedX, accuracy: 0.5)
@@ -442,13 +450,15 @@ final class BinaryInputTests: XCTestCase {
         }
         var state = PrivilegedInputClient.LegacySessionState()
 
-        func parseDualEnvelope(_ frame: Data) throws -> (payloadObj: [String: Any], legacyData: Data, binaryData: Data) {
-            let line = try XCTUnwrap(PrivilegedInputClient.buildForwardLine(
-                sessionID: "s1",
-                display: 1,
-                data: frame,
-                state: &state
-            ))
+        func parseDualEnvelope(_ frame: Data) throws -> (payloadObj: [String: Any], legacyData: Data, binaryData: Data)
+        {
+            let line = try XCTUnwrap(
+                PrivilegedInputClient.buildForwardLine(
+                    sessionID: "s1",
+                    display: 1,
+                    data: frame,
+                    state: &state
+                ))
             XCTAssertTrue(line.hasSuffix("\n"))
             let outer = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any])
             let b64 = try XCTUnwrap(outer["payloadB64"] as? String)
@@ -531,14 +541,17 @@ final class BinaryInputTests: XCTestCase {
         let click1Up = Self.makeButtonFrame(down: false, button: 0, x: 0x5000, y: 0x5000, seq: 201)
         let click2Down = Self.makeButtonFrame(down: true, button: 0, x: 0x5010, y: 0x5010, seq: 202)
         let click2Up = Self.makeButtonFrame(down: false, button: 0, x: 0x5010, y: 0x5010, seq: 203)
-        let c1DownJSON = try XCTUnwrap(PrivilegedInputClient.binaryFrameToLegacyJSON(click1Down, state: &clickState, now: 10.0))
+        let c1DownJSON = try XCTUnwrap(
+            PrivilegedInputClient.binaryFrameToLegacyJSON(click1Down, state: &clickState, now: 10.0))
         let c1DownObj = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(c1DownJSON.utf8)) as? [String: Any])
         XCTAssertEqual(c1DownObj["clickCount"] as? Int, 1)
         _ = try XCTUnwrap(PrivilegedInputClient.binaryFrameToLegacyJSON(click1Up, state: &clickState, now: 10.05))
-        let c2DownJSON = try XCTUnwrap(PrivilegedInputClient.binaryFrameToLegacyJSON(click2Down, state: &clickState, now: 10.20))
+        let c2DownJSON = try XCTUnwrap(
+            PrivilegedInputClient.binaryFrameToLegacyJSON(click2Down, state: &clickState, now: 10.20))
         let c2DownObj = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(c2DownJSON.utf8)) as? [String: Any])
         XCTAssertEqual(c2DownObj["clickCount"] as? Int, 2)
-        let c2UpJSON = try XCTUnwrap(PrivilegedInputClient.binaryFrameToLegacyJSON(click2Up, state: &clickState, now: 10.25))
+        let c2UpJSON = try XCTUnwrap(
+            PrivilegedInputClient.binaryFrameToLegacyJSON(click2Up, state: &clickState, now: 10.25))
         let c2UpObj = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(c2UpJSON.utf8)) as? [String: Any])
         XCTAssertEqual(c2UpObj["clickCount"] as? Int, 2)
         var clickPosted: [CGEvent] = []
@@ -551,7 +564,8 @@ final class BinaryInputTests: XCTestCase {
         // Right (button=2 -> mask 2) and middle (button=1 -> mask 4) button drag masks
         let rightDown = Self.makeButtonFrame(down: true, mods: 0x00, button: 2, x: 0x2000, y: 0x2000, seq: 105)
         _ = try parseDualEnvelope(rightDown)
-        let (rightDragObj, rightDragLegacy, _) = try parseDualEnvelope(Self.makeMoveFrame(x: 0x3000, y: 0x2000, seq: 106))
+        let (rightDragObj, rightDragLegacy, _) = try parseDualEnvelope(
+            Self.makeMoveFrame(x: 0x3000, y: 0x2000, seq: 106))
         XCTAssertEqual(rightDragObj["buttons"] as? Int, 2)
         legacySession.handleDirect(rightDragLegacy)
         XCTAssertEqual(legacyPosted.last?.type, .rightMouseDragged)
@@ -568,7 +582,8 @@ final class BinaryInputTests: XCTestCase {
         // 0x04: wheel with coords updates lastPoint, then coordinate-free wheel reuses lastPoint
         legacyPosted.removeAll()
         binaryPosted.removeAll()
-        let wheelFrame = Self.makeWheelFrame(mods: 0x02, isPixel: true, hasCoords: true, x: 0x8000, y: 0x4000, dx: -12.5, dy: 3.25)
+        let wheelFrame = Self.makeWheelFrame(
+            mods: 0x02, isPixel: true, hasCoords: true, x: 0x8000, y: 0x4000, dx: -12.5, dy: 3.25)
         let (wheelObj, wheelLegacy, wheelBinary) = try parseDualEnvelope(wheelFrame)
         XCTAssertEqual(wheelObj["type"] as? String, "wheel")
         XCTAssertEqual(try XCTUnwrap(wheelObj["x"] as? Double), Double(0x8000) / 65535.0, accuracy: 1e-6)
@@ -637,12 +652,13 @@ final class BinaryInputTests: XCTestCase {
         XCTAssertNil(PrivilegedInputClient.binaryFrameToLegacyJSON(Data([0x07, 0, 0, 0, 0]), state: &unusedState))
         XCTAssertNil(PrivilegedInputClient.binaryFrameToLegacyJSON(Data([0x01, 0, 0]), state: &unusedState))
         let unknownFrame = Data([0x07, 0x01, 0x02])
-        let fallbackLine = try XCTUnwrap(PrivilegedInputClient.buildForwardLine(
-            sessionID: "s1",
-            display: 1,
-            data: unknownFrame,
-            state: &unusedState
-        ))
+        let fallbackLine = try XCTUnwrap(
+            PrivilegedInputClient.buildForwardLine(
+                sessionID: "s1",
+                display: 1,
+                data: unknownFrame,
+                state: &unusedState
+            ))
         let fallbackOuter = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(fallbackLine.utf8)) as? [String: Any])
         XCTAssertEqual(fallbackOuter["payloadB64"] as? String, unknownFrame.base64EncodedString())
         XCTAssertNil(fallbackOuter["payload"])
@@ -817,7 +833,7 @@ final class TSAccessTests: XCTestCase {
             staleWrapper,
             brokenSymlink,
             exit126Wrapper,
-            workingCLI
+            workingCLI,
         ])
         XCTAssertEqual(resolved, workingCLI)
     }
@@ -868,18 +884,18 @@ final class TSAccessTests: XCTestCase {
 
     func testValidateStatusOfflineSelfWithValidIPAndDNSThrowsReconnecting() throws {
         let json = """
-        {
-          "BackendState": "Running",
-          "Self": {
-            "ID": "self-1",
-            "DNSName": "mac.tail12345.ts.net.",
-            "OS": "macOS",
-            "Online": false,
-            "TailscaleIPs": ["100.64.0.1"]
-          },
-          "CertDomains": ["mac.tail12345.ts.net"]
-        }
-        """
+            {
+              "BackendState": "Running",
+              "Self": {
+                "ID": "self-1",
+                "DNSName": "mac.tail12345.ts.net.",
+                "OS": "macOS",
+                "Online": false,
+                "TailscaleIPs": ["100.64.0.1"]
+              },
+              "CertDomains": ["mac.tail12345.ts.net"]
+            }
+            """
         XCTAssertThrowsError(try TSAccess.validateStatus(data: Data(json.utf8))) { error in
             guard let accessError = error as? TSAccess.AccessError else {
                 return XCTFail("Expected TSAccess.AccessError, got \(error)")
@@ -887,43 +903,44 @@ final class TSAccessTests: XCTestCase {
             XCTAssertEqual(accessError, .reconnecting)
             XCTAssertTrue(accessError.isTransient)
             XCTAssertEqual(accessError.localizedDescription, "Tailscale is reconnecting...")
-            XCTAssertFalse(accessError.localizedDescription.contains("A Tailscale address and DNS name are required for HTTPS."))
+            XCTAssertFalse(
+                accessError.localizedDescription.contains("A Tailscale address and DNS name are required for HTTPS."))
             XCTAssertTrue(AITroubleshoot.isSimpleTailscalePrerequisite(accessError.localizedDescription))
         }
     }
 
     func testValidateStatusMissingIPOrDNSThrowsHTTPSConfigError() throws {
         let missingIP = """
-        {
-          "BackendState": "Running",
-          "Self": {
-            "ID": "self-1",
-            "DNSName": "mac.tail12345.ts.net.",
-            "OS": "macOS",
-            "Online": true,
-            "TailscaleIPs": []
-          },
-          "CertDomains": ["mac.tail12345.ts.net"]
-        }
-        """
+            {
+              "BackendState": "Running",
+              "Self": {
+                "ID": "self-1",
+                "DNSName": "mac.tail12345.ts.net.",
+                "OS": "macOS",
+                "Online": true,
+                "TailscaleIPs": []
+              },
+              "CertDomains": ["mac.tail12345.ts.net"]
+            }
+            """
         XCTAssertThrowsError(try TSAccess.validateStatus(data: Data(missingIP.utf8))) { error in
             XCTAssertEqual(error.localizedDescription, "A Tailscale address and DNS name are required for HTTPS.")
             XCTAssertFalse(TSAccess.isTransientError(error))
         }
 
         let missingDNS = """
-        {
-          "BackendState": "Running",
-          "Self": {
-            "ID": "self-1",
-            "DNSName": "",
-            "OS": "macOS",
-            "Online": true,
-            "TailscaleIPs": ["100.64.0.1"]
-          },
-          "CertDomains": ["mac.tail12345.ts.net"]
-        }
-        """
+            {
+              "BackendState": "Running",
+              "Self": {
+                "ID": "self-1",
+                "DNSName": "",
+                "OS": "macOS",
+                "Online": true,
+                "TailscaleIPs": ["100.64.0.1"]
+              },
+              "CertDomains": ["mac.tail12345.ts.net"]
+            }
+            """
         XCTAssertThrowsError(try TSAccess.validateStatus(data: Data(missingDNS.utf8))) { error in
             XCTAssertEqual(error.localizedDescription, "A Tailscale address and DNS name are required for HTTPS.")
             XCTAssertFalse(TSAccess.isTransientError(error))
@@ -1173,13 +1190,15 @@ final class TSAccessTests: XCTestCase {
 
         XCTAssertFalse(controller.isRecovering)
         XCTAssertEqual(attempts, 5)
-        XCTAssertEqual(sleeps, [
-            .milliseconds(5),
-            .milliseconds(5),
-            .milliseconds(5),
-            .milliseconds(30),
-            .milliseconds(30)
-        ])
+        XCTAssertEqual(
+            sleeps,
+            [
+                .milliseconds(5),
+                .milliseconds(5),
+                .milliseconds(5),
+                .milliseconds(30),
+                .milliseconds(30),
+            ])
     }
 
     @MainActor
@@ -1416,28 +1435,33 @@ final class HEVCLimitsTests: XCTestCase {
         let level6 = CaptureLimits.hevcLevels[183]!
 
         // 5K HiDPI (5120x2880) downscaled to 3840x1600 ultrawide -> exact 16:9 fit 2816x1584
-        let ultrawide = MediaCapture.fittedPixelSize(width: 5120, height: 2880, fps: 60, limits: level6, maxSize: (3840, 1600))
+        let ultrawide = MediaCapture.fittedPixelSize(
+            width: 5120, height: 2880, fps: 60, limits: level6, maxSize: (3840, 1600))
         XCTAssertEqual(ultrawide.0, 2816)
         XCTAssertEqual(ultrawide.1, 1584)
 
         // Preserves source 16:9 ratio when both viewport cap and HEVC level 5.0 (150) apply
         let level5 = CaptureLimits.hevcLevels[150]!
-        let combined = MediaCapture.fittedPixelSize(width: 5120, height: 2880, fps: 60, limits: level5, maxSize: (3840, 1600))
+        let combined = MediaCapture.fittedPixelSize(
+            width: 5120, height: 2880, fps: 60, limits: level5, maxSize: (3840, 1600))
         XCTAssertEqual(combined.0, 2784)
         XCTAssertEqual(combined.1, 1566)
 
         // 5K HiDPI downscaled to 4K (3840x2160) -> exact 3840x2160
-        let fourK = MediaCapture.fittedPixelSize(width: 5120, height: 2880, fps: 60, limits: level6, maxSize: (3840, 2160))
+        let fourK = MediaCapture.fittedPixelSize(
+            width: 5120, height: 2880, fps: 60, limits: level6, maxSize: (3840, 2160))
         XCTAssertEqual(fourK.0, 3840)
         XCTAssertEqual(fourK.1, 2160)
 
         // Exact match -> no downscale
-        let exact = MediaCapture.fittedPixelSize(width: 5120, height: 2880, fps: 60, limits: level6, maxSize: (5120, 2880))
+        let exact = MediaCapture.fittedPixelSize(
+            width: 5120, height: 2880, fps: 60, limits: level6, maxSize: (5120, 2880))
         XCTAssertEqual(exact.0, 5120)
         XCTAssertEqual(exact.1, 2880)
 
         // Smaller source -> never upscales
-        let noUpscale = MediaCapture.fittedPixelSize(width: 2560, height: 1440, fps: 60, limits: level6, maxSize: (3840, 2160))
+        let noUpscale = MediaCapture.fittedPixelSize(
+            width: 2560, height: 1440, fps: 60, limits: level6, maxSize: (3840, 2160))
         XCTAssertEqual(noUpscale.0, 2560)
         XCTAssertEqual(noUpscale.1, 1440)
 
@@ -1522,7 +1546,9 @@ final class WakeOnLANTests: XCTestCase {
         let url = dir.appendingPathComponent("settings.json")
         defer { try? FileManager.default.removeItem(at: dir) }
 
-        let lan = LANInterface(name: "en0", mac: "10:20:30:40:50:60", ip: "192.168.50.10", broadcast: "192.168.50.255", subnet: "192.168.50.0/24")
+        let lan = LANInterface(
+            name: "en0", mac: "10:20:30:40:50:60", ip: "192.168.50.10", broadcast: "192.168.50.255",
+            subnet: "192.168.50.0/24")
         let peer = DesktopPeer(
             id: "node-studio",
             name: "Mac Studio",
@@ -1545,14 +1571,21 @@ final class WakeOnLANTests: XCTestCase {
     }
 
     func testWakeRoutingLocalVsRelay() async throws {
-        let homeLAN = LANInterface(name: "en0", mac: "AA:11:22:33:44:55", ip: "192.168.1.10", broadcast: "192.168.1.255", subnet: "192.168.1.0/24")
-        let remoteLAN = LANInterface(name: "en0", mac: "BB:11:22:33:44:55", ip: "10.99.0.5", broadcast: "10.99.0.255", subnet: "10.99.0.0/24")
+        let homeLAN = LANInterface(
+            name: "en0", mac: "AA:11:22:33:44:55", ip: "192.168.1.10", broadcast: "192.168.1.255",
+            subnet: "192.168.1.0/24")
+        let remoteLAN = LANInterface(
+            name: "en0", mac: "BB:11:22:33:44:55", ip: "10.99.0.5", broadcast: "10.99.0.255", subnet: "10.99.0.0/24")
         let relayPeer = DesktopPeer(
             id: "node-mini",
             name: "Mac mini",
             available: true,
             url: URL(string: "https://mac-mini.tailnet.ts.net:7443"),
-            lan: [LANInterface(name: "en0", mac: "CC:11:22:33:44:55", ip: "192.168.1.20", broadcast: "192.168.1.255", subnet: "192.168.1.0/24")]
+            lan: [
+                LANInterface(
+                    name: "en0", mac: "CC:11:22:33:44:55", ip: "192.168.1.20", broadcast: "192.168.1.255",
+                    subnet: "192.168.1.0/24")
+            ]
         )
 
         // 1. Same subnet -> sends locally, does not relay
@@ -1566,7 +1599,9 @@ final class WakeOnLANTests: XCTestCase {
             localDeviceName: "MacBook Pro",
             localLANs: [homeLAN],
             localSender: { mac, bcast in sentLocal = (mac, bcast) },
-            relaySender: { _, _, _ in relayed = true; return "Mac mini" }
+            relaySender: { _, _, _ in
+                relayed = true; return "Mac mini"
+            }
         )
         XCTAssertEqual(localRes, WakeResult(mac: "12:34:56:78:9A:BC", via: "MacBook Pro", relayed: false))
         XCTAssertEqual(sentLocal?.0, "12:34:56:78:9A:BC")
@@ -1605,7 +1640,9 @@ final class WakeOnLANTests: XCTestCase {
                 localDeviceName: "MacBook Pro",
                 localLANs: [remoteLAN],
                 localSender: { _, _ in XCTFail("Should not send locally on mismatched subnet") },
-                relaySender: { _, _, _ in XCTFail("Should not relay without candidate"); return "" }
+                relaySender: { _, _, _ in
+                    XCTFail("Should not relay without candidate"); return ""
+                }
             )
             XCTFail("Expected relay unavailable error")
         } catch let err as PlatformError {
@@ -1672,7 +1709,9 @@ final class WakeOnLANTests: XCTestCase {
 
     func testAllowedLocalBroadcastRejectsUnicastAndForeignBroadcasts() {
         let localLAN = [
-            LANInterface(name: "en0", mac: "AA:11:22:33:44:55", ip: "192.168.1.10", broadcast: "192.168.1.255", subnet: "192.168.1.0/24")
+            LANInterface(
+                name: "en0", mac: "AA:11:22:33:44:55", ip: "192.168.1.10", broadcast: "192.168.1.255",
+                subnet: "192.168.1.0/24")
         ]
         XCTAssertTrue(WakeOnLAN.isAllowedLocalBroadcast("192.168.1.255", localLANs: localLAN))
         XCTAssertTrue(WakeOnLAN.isAllowedLocalBroadcast("255.255.255.255", localLANs: localLAN))
@@ -1682,8 +1721,11 @@ final class WakeOnLANTests: XCTestCase {
     }
 
     func testMultiHomedSecondaryMACAndInterfaceSelection() async throws {
-        let primaryIface = LANInterface(name: "en0", mac: "11:22:33:44:55:01", ip: "10.0.0.10", broadcast: "10.0.0.255", subnet: "10.0.0.0/24")
-        let secondaryIface = LANInterface(name: "en1", mac: "11:22:33:44:55:02", ip: "192.168.2.10", broadcast: "192.168.2.255", subnet: "192.168.2.0/24")
+        let primaryIface = LANInterface(
+            name: "en0", mac: "11:22:33:44:55:01", ip: "10.0.0.10", broadcast: "10.0.0.255", subnet: "10.0.0.0/24")
+        let secondaryIface = LANInterface(
+            name: "en1", mac: "11:22:33:44:55:02", ip: "192.168.2.10", broadcast: "192.168.2.255",
+            subnet: "192.168.2.0/24")
         let cached = CachedPeerWOL(
             id: "node-multi",
             name: "Workstation",
@@ -1705,7 +1747,9 @@ final class WakeOnLANTests: XCTestCase {
         XCTAssertEqual(resolvedByName.count, 2)
 
         let localOnSecondary = [
-            LANInterface(name: "en0", mac: "AA:BB:CC:DD:EE:01", ip: "192.168.2.50", broadcast: "192.168.2.255", subnet: "192.168.2.0/24")
+            LANInterface(
+                name: "en0", mac: "AA:BB:CC:DD:EE:01", ip: "192.168.2.50", broadcast: "192.168.2.255",
+                subnet: "192.168.2.0/24")
         ]
         var sentMAC: String?
         var sentBcast: String?
@@ -1714,8 +1758,12 @@ final class WakeOnLANTests: XCTestCase {
             onlinePeers: [],
             localDeviceName: "Laptop",
             localLANs: localOnSecondary,
-            localSender: { mac, bcast in sentMAC = mac; sentBcast = bcast },
-            relaySender: { _, _, _ in XCTFail("Should wake locally on secondary LAN"); return "" }
+            localSender: { mac, bcast in
+                sentMAC = mac; sentBcast = bcast
+            },
+            relaySender: { _, _, _ in
+                XCTFail("Should wake locally on secondary LAN"); return ""
+            }
         )
         XCTAssertEqual(res, WakeResult(mac: secondaryIface.mac, via: "Laptop", relayed: false))
         XCTAssertEqual(sentMAC, secondaryIface.mac)
@@ -1728,7 +1776,9 @@ final class WakeOnLANTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: dir) }
 
         let group = DispatchGroup()
-        let lan = LANInterface(name: "en0", mac: "10:20:30:40:50:60", ip: "192.168.1.10", broadcast: "192.168.1.255", subnet: "192.168.1.0/24")
+        let lan = LANInterface(
+            name: "en0", mac: "10:20:30:40:50:60", ip: "192.168.1.10", broadcast: "192.168.1.255",
+            subnet: "192.168.1.0/24")
         let peer = DesktopPeer(id: "node-1", name: "Host1", available: true, lan: [lan])
 
         for i in 0..<20 {
@@ -1753,7 +1803,8 @@ final class DropTargetTests: XCTestCase {
     @MainActor
     func testValidateFolderDestinationRequiresLiveProbeAndRejectsUnprobedHomeTraversalAndSymlinks() throws {
         let fm = FileManager.default
-        let root = fm.temporaryDirectory.appendingPathComponent("tailremote-drop-test-\(UUID().uuidString)", isDirectory: true)
+        let root = fm.temporaryDirectory.appendingPathComponent(
+            "tailremote-drop-test-\(UUID().uuidString)", isDirectory: true)
         defer { try? fm.removeItem(at: root) }
 
         let projectsDir = root.appendingPathComponent("Projects", isDirectory: true)
@@ -1809,7 +1860,8 @@ final class DropTargetTests: XCTestCase {
     @MainActor
     func testCreateUploadFileToProbedFolderWritesIntoExactDirectory() throws {
         let fm = FileManager.default
-        let targetDir = fm.temporaryDirectory.appendingPathComponent("tailremote-folder-upload-\(UUID().uuidString)", isDirectory: true)
+        let targetDir = fm.temporaryDirectory.appendingPathComponent(
+            "tailremote-folder-upload-\(UUID().uuidString)", isDirectory: true)
         defer { try? fm.removeItem(at: targetDir) }
         try fm.createDirectory(at: targetDir, withIntermediateDirectories: true)
 
@@ -1830,7 +1882,9 @@ final class DropTargetTests: XCTestCase {
         )
         try handle?.write(contentsOf: Data("hello".utf8))
         try handle?.close()
-        XCTAssertEqual(fileURL.deletingLastPathComponent().resolvingSymlinksInPath().path, targetDir.resolvingSymlinksInPath().path)
+        XCTAssertEqual(
+            fileURL.deletingLastPathComponent().resolvingSymlinksInPath().path, targetDir.resolvingSymlinksInPath().path
+        )
         XCTAssertEqual(relPath, "report.pdf")
         XCTAssertEqual(try Data(contentsOf: fileURL), Data("hello".utf8))
     }
@@ -1938,16 +1992,29 @@ final class DropTargetTests: XCTestCase {
     }
 
     func testCompatibleDisplayModesFilteringAndDedup() {
-        let current = PlatformDisplayMode(width: 1920, height: 1080, pixelWidth: 3840, pixelHeight: 2160, refreshRate: 120)
+        let current = PlatformDisplayMode(
+            width: 1920, height: 1080, pixelWidth: 3840, pixelHeight: 2160, refreshRate: 120)
         let candidates: [(mode: PlatformDisplayMode, usable: Bool)] = [
             // Duplicate of current at another rate
-            (PlatformDisplayMode(width: 1920, height: 1080, pixelWidth: 3840, pixelHeight: 2160, refreshRate: 60), true),
+            (
+                PlatformDisplayMode(width: 1920, height: 1080, pixelWidth: 3840, pixelHeight: 2160, refreshRate: 60),
+                true
+            ),
             // Compatible 1x mode at 60 Hz
-            (PlatformDisplayMode(width: 1920, height: 1080, pixelWidth: 1920, pixelHeight: 1080, refreshRate: 60), true),
+            (
+                PlatformDisplayMode(width: 1920, height: 1080, pixelWidth: 1920, pixelHeight: 1080, refreshRate: 60),
+                true
+            ),
             // Duplicate 1x mode at 120 Hz
-            (PlatformDisplayMode(width: 1920, height: 1080, pixelWidth: 1920, pixelHeight: 1080, refreshRate: 120), true),
+            (
+                PlatformDisplayMode(width: 1920, height: 1080, pixelWidth: 1920, pixelHeight: 1080, refreshRate: 120),
+                true
+            ),
             // Incompatible 30 Hz mode (below 60 Hz floor)
-            (PlatformDisplayMode(width: 2560, height: 1440, pixelWidth: 5120, pixelHeight: 2880, refreshRate: 30), true),
+            (
+                PlatformDisplayMode(width: 2560, height: 1440, pixelWidth: 5120, pixelHeight: 2880, refreshRate: 30),
+                true
+            ),
             // Unusable for desktop GUI
             (PlatformDisplayMode(width: 1280, height: 720, pixelWidth: 1280, pixelHeight: 720, refreshRate: 60), false),
             // Non-1x/2x fractional scale
@@ -1957,18 +2024,22 @@ final class DropTargetTests: XCTestCase {
         ]
 
         let modes = PlatformDisplayMode.compatibleModes(current: current, candidates: candidates, swap: false)
-        XCTAssertEqual(modes, [
-            [1920, 1080, 2],
-            [1920, 1080, 1],
-            [1440, 900, 2],
-        ])
+        XCTAssertEqual(
+            modes,
+            [
+                [1920, 1080, 2],
+                [1920, 1080, 1],
+                [1440, 900, 2],
+            ])
 
         let swapped = PlatformDisplayMode.compatibleModes(current: current, candidates: candidates, swap: true)
-        XCTAssertEqual(swapped, [
-            [1080, 1920, 2],
-            [1080, 1920, 1],
-            [900, 1440, 2],
-        ])
+        XCTAssertEqual(
+            swapped,
+            [
+                [1080, 1920, 2],
+                [1080, 1920, 1],
+                [900, 1440, 2],
+            ])
 
         // 0 Hz (unspecified) matches 0 Hz and >= 60 Hz, rejects 30 Hz
         XCTAssertTrue(PlatformDisplayMode.isRefreshRateCompatible(0, with: 0))
