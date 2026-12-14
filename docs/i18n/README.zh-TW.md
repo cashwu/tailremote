@@ -57,7 +57,8 @@ Mac 預設不會自動傳送剪貼簿變更。連線後，在受控 Mac 的選�
 
 1. **安裝主機端** - macOS 將 **TailRemote.app** 拖入 `/Applications` 並授予**螢幕錄製**與**輔助使用**權限；Windows 執行單檔安裝程式（詳見 [windows/README.md](../../windows/README.md)）；Omarchy（Arch Linux · Hyprland）使用 `sudo pacman -U tailremote-*.pkg.tar.zst` 安裝 `.pkg.tar.zst` 套件，並執行 `systemctl --user enable --now tailremote-host.service` 啟用使用者服務。
 2. **啟用 HTTPS Certificates** - 在 [Tailscale 管理主控台](https://login.tailscale.com/admin/dns) 啟用 HTTPS 憑證；或切換為**區域網路 / VPN** 模式，相容本機區網、Headscale、NetBird、ZeroTier 或自建 WireGuard。
-3. **開啟即連** - 在任意瀏覽器開啟 `https://<你的主機名稱>.ts.net:7443`，或掃描 TailRemote 視窗中的 QR Code；無需安裝 TailRemote 檢視端（Tailscale 模式需裝置已接入 tailnet，區域網路 / VPN 模式可直接開啟）。
+3. **在 Mac 連線** - 從主視窗或選單列選擇裝置，會回到最近使用的連線視窗。按 ↗ 另開顯示器。⌘M 最小化，⌘W 關閉該連線，⌘Q 保持常駐。按標題列「⋯」重試或用預設瀏覽器開啟目前顯示器。網頁全螢幕時先按 Esc。貼上時依提示授權，下載時選擇未使用的檔名。
+4. **從瀏覽器連線** - 在任意瀏覽器開啟 `https://<你的主機名稱>.ts.net:7443`，或掃描 TailRemote 視窗中的 QR Code；無需安裝 TailRemote 檢視端（Tailscale 模式需裝置已接入 tailnet，區域網路 / VPN 模式可直接開啟）。
 
 > **嚴格的 Tailscale 權限 / 防火牆：** 網頁介面使用 `tcp:7443`，WebRTC 媒體使用暫時點對點 UDP（`udp:*`）。請同時允許檢視端連往主機端的這兩條通道，避免 ICE 停在 `checking`。
 
@@ -99,8 +100,8 @@ Mac 預設不會自動傳送剪貼簿變更。連線後，在受控 Mac 的選�
 <br />
 
 - **自研純 C WebRTC 引擎（`TailRTC`）** - 以精巧的 C11 協定堆疊（[`tailrtc/`](../../tailrtc/README.md)）取代龐大的 Google `libwebrtc`，支援硬體 HEVC/H.264 視訊（`VideoToolbox`、NVENC、AMF、QuickSync、VA-API）、Opus 音訊（macOS 使用 Apple `AudioToolbox`，Windows 與 Linux 使用內建 `TailOpus`）、壅塞控制與資料通道，將簽章後的 macOS `.dmg` 壓縮至 **`0.50 MB`**。
-- **零框架原生主機端** - 直接針對作業系統 API 撰寫：macOS 採用純 AppKit + `Network.framework`，Windows 採用純 Win32/Direct2D + Winsock2（`0.47 MB` 安裝程式），Omarchy（`Arch Linux · Hyprland`，`~293 KB` `.pkg.tar.zst` 套件）內建純 C11 原生 Wayland Hub 介面、PipeWire 音訊、Wayland 輸入與剪貼簿、自動喚醒螢幕與防止休眠以及網路喚醒（Wake-on-LAN）。無 WebView、無 FFmpeg、無第三方執行期 DLL。
-- **專為桌面與觸控打造** - macOS 與 Windows 自動以無邊框獨立應用程式視窗開啟，Omarchy 提供原生 Wayland Hub 介面；手機與平板端提供流暢本地游標、支援單手按住滑動拖曳的浮動觸控列、隨系統切換的修飾鍵（`⌘ ⌃ ⌥ ⇧` / `Ctrl Win Alt`）、**`Maxxing`** / **`Data Saver`** 串流模式以及三區拖曳檔案傳輸（**下載**、**桌面**、**剪貼簿**）。
+- **零框架原生主機端** - 直接針對作業系統 API 撰寫：macOS 採用純 AppKit + `Network.framework`，Windows 採用純 Win32/Direct2D + Winsock2（`0.47 MB` 安裝程式），Omarchy（`Arch Linux · Hyprland`，`~293 KB` `.pkg.tar.zst` 套件）內建純 C11 原生 Wayland Hub 介面、PipeWire 音訊、Wayland 輸入與剪貼簿、自動喚醒螢幕與防止休眠以及網路喚醒（Wake-on-LAN）。macOS 觀看端使用系統 WKWebView。無 FFmpeg、無第三方執行期 DLL。
+- **專為桌面與觸控打造** - macOS 使用原生連線視窗，Windows 以無邊框獨立應用程式視窗開啟，Omarchy 提供原生 Wayland Hub 介面；手機與平板端提供流暢本地游標、支援單手按住滑動拖曳的浮動觸控列、隨系統切換的修飾鍵（`⌘ ⌃ ⌥ ⇧` / `Ctrl Win Alt`）、**`Maxxing`** / **`Data Saver`** 串流模式以及三區拖曳檔案傳輸（**下載**、**桌面**、**剪貼簿**）。
 - **虛擬顯示器與遠端解鎖** - 無螢幕 Mac 原生建立 HiDPI Retina 虛擬顯示器，Windows 一鍵安裝開源虛擬顯示器驅動（含 SHA-256 驗證），Omarchy 支援 Hyprland 無螢幕虛擬顯示器（`--headless`），並透過極簡僅限本機的 `SMAppService` LaunchDaemon / Windows Service 支援鎖定畫面與 UAC 輸入。
 
 <br />

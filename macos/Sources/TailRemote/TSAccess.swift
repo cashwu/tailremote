@@ -74,9 +74,10 @@ struct TSAccess: Sendable {
 
         init?(dictionary dict: [String: Any]) {
             guard let id = dict["ID"] as? String,
-                  let dns = dict["DNSName"] as? String,
-                  let os = dict["OS"] as? String,
-                  let online = JSONObject.bool(dict, "Online") else { return nil }
+                let dns = dict["DNSName"] as? String,
+                let os = dict["OS"] as? String,
+                let online = JSONObject.bool(dict, "Online")
+            else { return nil }
             self.ID = id
             self.DNSName = dns
             self.OS = os
@@ -89,6 +90,9 @@ struct TSAccess: Sendable {
         }
 
         var url: URL? {
+            #if TAILREMOTE_UI_TEST
+                if ViewerHarness.matches(self) { return ViewerHarness.origin }
+            #endif
             let host = DNSName.trimmingCharacters(in: CharacterSet(charactersIn: "."))
             return host.isEmpty ? nil : URL(string: "https://\(host):\(TSAccess.remotePort)")
         }
@@ -144,7 +148,7 @@ struct TSAccess: Sendable {
     static let defaultCandidatePaths = [
         "/Applications/Tailscale.app/Contents/MacOS/Tailscale",
         "/opt/homebrew/bin/tailscale",
-        "/usr/local/bin/tailscale"
+        "/usr/local/bin/tailscale",
     ]
 
     static func resolveExecutable(candidates: [String] = defaultCandidatePaths) throws -> String {
@@ -193,7 +197,8 @@ struct TSAccess: Sendable {
                 throw AccessError("Tailscale address unavailable.")
             }
             guard let clientIP, own.TailscaleIPs?.contains(clientIP) != true else {
-                throw PlatformError("This is your own Mac. Choose another desktop from the TailRemote menu.", status: 409)
+                throw PlatformError(
+                    "This is your own Mac. Choose another desktop from the TailRemote menu.", status: 409)
             }
             guard let viewer = state.Peer?.values.first(where: { $0.TailscaleIPs?.contains(clientIP) == true }) else {
                 throw AccessError("Could not identify the viewing device on Tailscale.")
@@ -245,14 +250,17 @@ struct TSAccess: Sendable {
             throw AccessError("Connect to Tailscale.")
         }
         guard let node = state.Self, let addresses = node.TailscaleIPs,
-              !addresses.isEmpty, let url = node.url, let host = url.host else {
+            !addresses.isEmpty, let url = node.url, let host = url.host
+        else {
             throw AccessError("A Tailscale address and DNS name are required for HTTPS.")
         }
         guard node.Online else {
             throw AccessError.reconnecting
         }
         guard let certDomains = state.CertDomains, !certDomains.isEmpty else {
-            throw AccessError("Enable MagicDNS and HTTPS Certificates in your Tailscale Admin Console (https://login.tailscale.com/admin/dns).")
+            throw AccessError(
+                "Enable MagicDNS and HTTPS Certificates in your Tailscale Admin Console (https://login.tailscale.com/admin/dns)."
+            )
         }
         return ValidatedStatus(
             url: url,
@@ -315,8 +323,10 @@ struct TSAccess: Sendable {
         let detail = errBox.get()
         task.waitUntilExit()
         guard task.terminationStatus == 0 else {
-            let message = String(decoding: detail + output, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-            throw AccessError(message.isEmpty ? "Tailscale exited with code \(task.terminationStatus)." : message, isTransient: true)
+            let message = String(decoding: detail + output, as: UTF8.self).trimmingCharacters(
+                in: .whitespacesAndNewlines)
+            throw AccessError(
+                message.isEmpty ? "Tailscale exited with code \(task.terminationStatus)." : message, isTransient: true)
         }
         return output
     }
@@ -451,8 +461,7 @@ final class TailnetRecoveryController {
             }
             guard let self else { return }
             if let initialDelay {
-                do { try await self.sleep(initialDelay) }
-                catch { return }
+                do { try await self.sleep(initialDelay) } catch { return }
             }
             guard !Task.isCancelled, !self.stopped else { return }
 
@@ -467,8 +476,7 @@ final class TailnetRecoveryController {
                 if fastAttempts < self.fastRetryCount {
                     fastAttempts += 1
                 }
-                do { try await self.sleep(delay) }
-                catch { return }
+                do { try await self.sleep(delay) } catch { return }
                 guard !Task.isCancelled, !self.stopped else { return }
                 if await self.performSync(requireFreshGeneration: true) { return }
             }

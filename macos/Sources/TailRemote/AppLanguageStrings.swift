@@ -36,6 +36,12 @@ extension AppLanguage {
     ]
 
     private static let rawKeys = """
+        viewer.retry
+        viewer.openBrowser
+        viewer.loadFailed
+        viewer.sourceChanged
+        viewer.downloadFailed
+        viewer.fileExists
         menu.local
         menu.connected
         menu.looking
@@ -113,6 +119,12 @@ extension AppLanguage {
         (
             "en",
             """
+            Retry
+            Open in Default Browser
+            Could not open the remote desktop.
+            Address changed. Close this window and reconnect.
+            Download failed.
+            Choose a new filename.
             TailRemote · Local
             TailRemote · {count} connected
             Looking for desktops…
@@ -189,6 +201,12 @@ extension AppLanguage {
         (
             "zh-Hans",
             """
+            重试
+            用默认浏览器打开
+            无法打开远程桌面。
+            地址已更改。请关闭窗口并重新连接。
+            下载失败。
+            请选择新文件名。
             TailRemote · 仅本地
             TailRemote · {count} 个已连接
             正在查找设备…
@@ -265,6 +283,12 @@ extension AppLanguage {
         (
             "zh-Hant",
             """
+            重試
+            用預設瀏覽器開啟
+            無法開啟遠端桌面。
+            位址已變更。請關閉視窗後重新連線。
+            下載失敗。
+            請選擇新的檔名。
             TailRemote · 僅本機
             TailRemote · {count} 個已連線
             正在搜尋裝置…
@@ -341,6 +365,12 @@ extension AppLanguage {
         (
             "ja",
             """
+            再試行
+            デフォルトのブラウザで開く
+            リモートデスクトップを開けません。
+            アドレスが変更されました。ウインドウを閉じて再接続してください。
+            ダウンロードできません。
+            別のファイル名を選択してください。
             TailRemote · ローカル
             TailRemote · {count} 件接続中
             デバイスを検索中…
@@ -417,6 +447,12 @@ extension AppLanguage {
         (
             "ko",
             """
+            다시 시도
+            기본 브라우저에서 열기
+            원격 데스크톱을 열 수 없습니다.
+            주소가 변경되었습니다. 창을 닫고 다시 연결하세요.
+            다운로드 실패.
+            새 파일 이름을 선택하세요.
             TailRemote · 로컬
             TailRemote · {count}개 연결됨
             데스크톱 검색 중…
@@ -493,6 +529,12 @@ extension AppLanguage {
         (
             "de",
             """
+            Erneut versuchen
+            Im Standardbrowser öffnen
+            Remotedesktop konnte nicht geöffnet werden.
+            Adresse geändert. Fenster schließen und erneut verbinden.
+            Download fehlgeschlagen.
+            Anderen Dateinamen wählen.
             TailRemote · Lokal
             TailRemote · {count} verbunden
             Suche Desktops…
@@ -569,6 +611,12 @@ extension AppLanguage {
         (
             "fr",
             """
+            Réessayer
+            Ouvrir dans le navigateur par défaut
+            Impossible d’ouvrir le bureau distant.
+            Adresse modifiée. Fermez la fenêtre et reconnectez-vous.
+            Échec du téléchargement.
+            Choisissez un autre nom de fichier.
             TailRemote · Local
             TailRemote · {count} connecté(s)
             Recherche d’appareils…
@@ -645,6 +693,12 @@ extension AppLanguage {
         (
             "es",
             """
+            Reintentar
+            Abrir en el navegador predeterminado
+            No se pudo abrir el escritorio remoto.
+            La dirección cambió. Cierra la ventana y vuelve a conectarte.
+            Error de descarga.
+            Elige otro nombre de archivo.
             TailRemote · Local
             TailRemote · {count} conectado(s)
             Buscando equipos…
@@ -721,6 +775,12 @@ extension AppLanguage {
         (
             "pt",
             """
+            Tentar novamente
+            Abrir no navegador padrão
+            Não foi possível abrir a área de trabalho remota.
+            Endereço alterado. Feche a janela e reconecte.
+            Falha no download.
+            Escolha outro nome de arquivo.
             TailRemote · Local
             TailRemote · {count} conectado(s)
             Procurando computadores…

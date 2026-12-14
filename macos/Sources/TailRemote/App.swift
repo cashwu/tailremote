@@ -169,6 +169,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        viewerWindows.closeAll()
         tailnetRecovery.stop()
         discoveryTask?.cancel()
         discoveryTask = nil
@@ -304,10 +305,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func menuWillOpen(_ menu: NSMenu) {
+        guard mainWindow?.window?.isVisible != true else { return }
         discoveryTask?.cancel()
         discoveryTask = Task {
             do {
-                let found = try await PeerDiscovery.discover(recent: recent)
+                var nodes: [TSAccess.Node]?
+                #if TAILREMOTE_UI_TEST
+                    if ViewerHarness.enabled { nodes = [ViewerHarness.node] }
+                #endif
+                let found = try await PeerDiscovery.discover(recent: recent, nodes: nodes)
                 guard !Task.isCancelled else { return }
                 peers = found
                 discoveryMessage = AppLanguage.t("menu.noPeers")
@@ -325,205 +331,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         discoveryTask = nil
     }
 
+    #if TAILREMOTE_UI_TEST
+        func testMenuConnect() {
+            let item = NSMenuItem()
+            item.title = "Viewer"
+            item.representedObject = ViewerHarness.node.ID
+            openDesktop(item)
+        }
+        var testManager: ViewerWindows { viewerWindows }
+        var testViewers: [NSWindow] { viewerWindows.testWindows }
+    #endif
+
     @objc private func openDesktop(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String else { return }
         let title = sender.title
         Task { await openPeer(id: id, fallbackTitle: title) }
     }
 
-    nonisolated static let preferredChromeBundleIDs: [String] = [
-        "com.google.Chrome",
-        "com.google.Chrome.beta",
-        "com.google.Chrome.canary",
-    ]
-
-    nonisolated static let chromiumAppModeBundleIDs: [String] = [
-        "com.google.Chrome",
-        "com.google.Chrome.beta",
-        "com.google.Chrome.canary",
-        "com.microsoft.edgemac",
-        "com.brave.Browser",
-    ]
-
-    nonisolated static func resolveViewerAppModeTarget(
-        for url: URL,
-        appURLForBundleID: (String) -> URL? = { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) },
-        defaultAppURL: (URL) -> URL? = { NSWorkspace.shared.urlForApplication(toOpen: $0) },
-        bundleIDForAppURL: (URL) -> String? = { Bundle(url: $0)?.bundleIdentifier }
-    ) -> (appURL: URL, bundleID: String)? {
-        let defaultTarget: (appURL: URL, bundleID: String)? = {
-            guard let appURL = defaultAppURL(url),
-                let bundleID = bundleIDForAppURL(appURL)
-            else { return nil }
-            return (appURL, bundleID)
-        }()
-
-        // 1. If the user's default browser is already Google Chrome (any channel), use it.
-        if let defaultTarget, preferredChromeBundleIDs.contains(defaultTarget.bundleID) {
-            return defaultTarget
-        }
-        // 2. Otherwise prioritize Google Chrome (stable, then beta/canary) when installed.
-        for candidateID in preferredChromeBundleIDs {
-            if let chromeURL = appURLForBundleID(candidateID),
-                let resolvedID = bundleIDForAppURL(chromeURL),
-                chromiumAppModeBundleIDs.contains(resolvedID)
-            {
-                return (chromeURL, resolvedID)
-            }
-        }
-        // 3. Fall back to the system default browser if it is Chromium-based.
-        if let defaultTarget, chromiumAppModeBundleIDs.contains(defaultTarget.bundleID) {
-            return defaultTarget
-        }
-        return nil
-    }
-
-    private static let windowMenuTitles = [
-        "Window", "窗口", "視窗", "ウィンドウ", "윈도우",
-        "Fenster", "Fenêtre", "Ventana", "Finestra", "Janela",
-        "Окно", "Okno", "Venster", "Fönster", "Vindue", "Ikkuna", "Pencere",
-    ]
-
-    private static func axString(_ el: AXUIElement, _ attr: String) -> String? {
-        var ref: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(el, attr as CFString, &ref) == .success else { return nil }
-        return ref as? String
-    }
-
-    private static func axElements(_ el: AXUIElement, _ attr: String) -> [AXUIElement]? {
-        var ref: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(el, attr as CFString, &ref) == .success else { return nil }
-        return ref as? [AXUIElement]
-    }
-
-    private static func matchesViewerTitle(_ title: String, prefixes: [String]) -> Bool {
-        let lower = title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard lower.contains("tailremote") else { return false }
-        return prefixes.contains { lower.hasPrefix($0) }
-    }
-
-    private func focusViewerWindowViaWindowMenu(axApp: AXUIElement, app: NSRunningApplication, prefixes: [String])
-        -> Bool
-    {
-        var menuBarRef: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(axApp, kAXMenuBarAttribute as CFString, &menuBarRef) == .success,
-            let menuBarRef,
-            let barItems = Self.axElements(menuBarRef as! AXUIElement, kAXChildrenAttribute),
-            !barItems.isEmpty
-        else { return false }
-
-        let windowBarItem =
-            barItems.first { item in
-                Self.axString(item, kAXTitleAttribute).map { Self.windowMenuTitles.contains($0) } ?? false
-            } ?? (barItems.count >= 2 ? barItems[barItems.count - 2] : nil)
-        guard let windowBarItem,
-            let windowMenu = Self.axElements(windowBarItem, kAXChildrenAttribute)?.first,
-            let menuItems = Self.axElements(windowMenu, kAXChildrenAttribute)
-        else { return false }
-
-        for item in menuItems {
-            guard let title = Self.axString(item, kAXTitleAttribute),
-                Self.matchesViewerTitle(title, prefixes: prefixes)
-            else { continue }
-            if let children = Self.axElements(item, kAXChildrenAttribute), !children.isEmpty { continue }
-            if AXUIElementPerformAction(item, kAXPressAction as CFString) == .success {
-                app.activate(options: [.activateIgnoringOtherApps])
-                return true
-            }
-        }
-        return false
-    }
-
-    private func focusExistingViewerWindow(peerName: String, host: String?) -> Bool {
-        guard AXIsProcessTrusted() else { return false }
-        let prefixes = [peerName, host]
-            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-            .map { $0.lowercased() + " \u{00B7}" }
-        guard !prefixes.isEmpty else { return false }
-        let bundleIDs = Self.chromiumAppModeBundleIDs + ["com.apple.Safari"]
-        for app in NSWorkspace.shared.runningApplications {
-            guard let bid = app.bundleIdentifier, bundleIDs.contains(bid) else { continue }
-            let axApp = AXUIElementCreateApplication(app.processIdentifier)
-            if let windows = Self.axElements(axApp, kAXWindowsAttribute) {
-                for window in windows {
-                    guard let title = Self.axString(window, kAXTitleAttribute),
-                        Self.matchesViewerTitle(title, prefixes: prefixes)
-                    else { continue }
-                    var minRef: CFTypeRef?
-                    if AXUIElementCopyAttributeValue(window, kAXMinimizedAttribute as CFString, &minRef) == .success,
-                        (minRef as? Bool) == true
-                    {
-                        _ = AXUIElementSetAttributeValue(window, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
-                    }
-                    _ = AXUIElementPerformAction(window, kAXRaiseAction as CFString)
-                    app.activate(options: [.activateIgnoringOtherApps])
-                    return true
-                }
-            }
-            // Check the app's Window menu for windows in fullscreen Spaces.
-            if focusViewerWindowViaWindowMenu(axApp: axApp, app: app, prefixes: prefixes) {
-                return true
-            }
-        }
-        return false
-    }
-
+    private let viewerWindows = ViewerWindows()
     private var openingPeerIDs: [String] = [] {
         didSet { hubModel?.connectingPeerIDs = openingPeerIDs }
     }
     private weak var hubModel: HubViewModel?
-
-    private func openViewerURL(_ url: URL, peerName: String) async -> (opened: Bool, focusedExisting: Bool) {
-        if focusExistingViewerWindow(peerName: peerName, host: url.host) {
-            return (true, true)
-        }
-        if let target = Self.resolveViewerAppModeTarget(for: url),
-            let bundle = Bundle(url: target.appURL)
-        {
-            // Launch Chromium's executable directly when running; otherwise open via LaunchServices.
-            let isRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: target.bundleID).isEmpty
-            if isRunning, let executable = bundle.executableURL {
-                let proc = Process()
-                proc.executableURL = executable
-                proc.arguments = ["--app=\(url.absoluteString)"]
-                proc.standardOutput = FileHandle.nullDevice
-                proc.standardError = FileHandle.nullDevice
-                if (try? proc.run()) != nil {
-                    return (true, false)
-                }
-            } else {
-                let config = NSWorkspace.OpenConfiguration()
-                config.arguments = ["--app=\(url.absoluteString)"]
-                config.activates = true
-                if (try? await NSWorkspace.shared.openApplication(at: target.appURL, configuration: config)) != nil {
-                    return (true, false)
-                }
-            }
-        }
-        return (NSWorkspace.shared.open(url), false)
-    }
 
     private func openPeer(id: String, fallbackTitle: String) async {
         guard !openingPeerIDs.contains(id) else { return }
         openingPeerIDs.append(id)
         defer { openingPeerIDs.removeAll { $0 == id } }
         do {
-            let nodes = try await TSAccess.peers()
-            guard let node = nodes.first(where: { $0.ID == id && $0.Online }),
-                let url = node.url
-            else { throw CocoaError(.fileNoSuchFile) }
-            let peerName = peers.first { $0.id == id }?.name ?? fallbackTitle
-            let result = await openViewerURL(url, peerName: peerName)
-            if result.opened {
-                recent[id] = peerName
-                hubModel?.setPeerViewing(id: id, viewing: true)
-                let cooldownNs: UInt64 = result.focusedExisting ? 500_000_000 : 3_000_000_000
-                try? await Task.sleep(nanoseconds: cooldownNs)
-                if let actual = await PeerDiscovery.probeViewing(url: url) {
-                    hubModel?.setPeerViewing(id: id, viewing: actual)
-                }
-            }
+            try await viewerWindows.open(peerID: id, fallbackTitle: fallbackTitle)
+            #if TAILREMOTE_UI_TEST
+                if ViewerHarness.enabled { return }
+            #endif
+            recent[id] = peers.first { $0.id == id }?.name ?? fallbackTitle
         } catch {
             NonModalAlert.presentError(
                 tag: "open-peer-failed",
@@ -562,6 +402,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 onSyncTailnet: { [weak self] in await self?.syncTailnetStatus() },
                 onOpenPeer: { [weak self] peer in await self?.openPeer(id: peer.id, fallbackTitle: peer.name) },
                 onPeersUpdated: { [weak self] found in
+                    self?.discoveryTask?.cancel()
                     self?.peers = found
                     self?.discoveryMessage = AppLanguage.t("menu.noPeers")
                 },

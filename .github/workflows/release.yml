@@ -131,6 +131,7 @@ jobs:
         run: |
           ./tailrtc/scripts/build_mbedtls_min.sh
           TAILREMOTE_UI_TEST=1 ./macos/build.sh --release
+          python3 tests/macos/viewer_bundle.py save "$RUNNER_TEMP/viewer-evidence"
           python3 tests/macos/ui_smoke_fuzz.py --app macos/.build/TailRemote.app
 
       - name: Build and package macOS app
@@ -138,6 +139,7 @@ jobs:
 
       - name: macOS Release smoke gate
         run: |
+          python3 tests/macos/viewer_bundle.py compare "$RUNNER_TEMP/viewer-evidence"
           BIN="macos/.build/TailRemote.app/Contents/MacOS/TailRemote"
           LOG="${RUNNER_TEMP:-/tmp}/tailremote-smoke.log"
           OBJC_META=$(otool -ov "$BIN")

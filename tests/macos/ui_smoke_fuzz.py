@@ -12,6 +12,9 @@ import subprocess
 import sys
 import tempfile
 import time
+import threading
+
+from viewer_host import ViewerHost
 from pathlib import Path
 
 DEFAULT_SEED = 0x5441494C52454D31
@@ -36,7 +39,7 @@ def list_crash_reports() -> set[Path]:
             continue
         for p in d.iterdir():
             name = p.name
-            if name.startswith("TailRemote") and (name.endswith(".ips") or name.endswith(".crash")):
+            if name.startswith(("TailRemote", "ExcUserFault_TailRemote")) and (name.endswith(".ips") or name.endswith(".crash")):
                 found.add(p)
     return found
 
@@ -114,10 +117,11 @@ def main() -> int:
     )
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED, help="Deterministic 64-bit PRNG seed for L2")
     parser.add_argument("--steps", type=int, default=DEFAULT_STEPS, help="Number of UI fuzz actions for L2")
+    parser.add_argument("--viewer-timeout", type=float, default=60)
     parser.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT_S, help="Total timeout budget in seconds")
     parser.add_argument(
         "--mode",
-        choices=("all", "smoke", "fuzz"),
+        choices=("all", "smoke", "fuzz", "viewer"),
         default="all",
         help="Which layers to execute",
     )
@@ -139,6 +143,17 @@ def main() -> int:
         return 1
 
     before_crashes = list_crash_reports()
+    try:
+        result = run_layers(ns, app_path, bin_path)
+    finally:
+        new_crashes = sorted(list_crash_reports() - before_crashes)
+        for report in new_crashes:
+            sys.stderr.write(f"FAIL: new TailRemote crash report {report}\n")
+    return 1 if new_crashes else result
+
+
+def run_layers(ns, app_path, bin_path):
+
     total_start = time.monotonic()
     deadline = total_start + ns.timeout
 
@@ -189,19 +204,35 @@ def main() -> int:
     finally:
         shutil.rmtree(tmp_home, ignore_errors=True)
 
-    after_crashes = list_crash_reports()
-    new_crashes = sorted(after_crashes - before_crashes)
-    if new_crashes:
-        sys.stderr.write("FAIL: new TailRemote crash reports detected:\n")
-        for p in new_crashes:
-            sys.stderr.write(f"  - {p}\n")
-        return 1
-
     total_elapsed = time.monotonic() - total_start
-    if total_elapsed > ns.timeout:
-        sys.stderr.write(f"FAIL: total runtime {total_elapsed:.2f}s exceeded {ns.timeout:.1f}s budget\n")
-        return 1
-    print(f"macOS GUI Smoke + Fuzzer PASS (total {total_elapsed:.2f}s, 0 crash reports).")
+    if ns.mode != "viewer":
+        if total_elapsed > ns.timeout:
+            raise SystemExit("smoke/fuzz exceeded total timeout")
+        print(f"macOS GUI Smoke + Fuzzer PASS (total {total_elapsed:.2f}s)")
+    if ns.mode in ("all", "viewer"):
+        deadline = time.monotonic() + ns.viewer_timeout
+        with tempfile.TemporaryDirectory(prefix="tailremote-viewer-") as home, ViewerHost(
+            app_path / "Contents/Resources/Web"
+        ) as host:
+            thread = threading.Thread(target=host.serve_forever, daemon=True)
+            thread.start()
+            try:
+                run_phase(bin_path, "viewer", ["--ui-viewer", str(host.server_port)],
+                          "[ui-viewer] PASS", deadline - time.monotonic(), Path(home))
+                host.verify()
+            finally:
+                print("viewer trace", host.pages, host.sessions, host.deleted, host.keys)
+                host.finish.set()
+                host.resume.set()
+                host.shutdown()
+                with host.lock:
+                    for waiter in host.pending.values():
+                        waiter.put(None)
+                    host.pending.clear()
+                thread.join()
+        if time.monotonic() > deadline:
+            raise SystemExit("viewer exceeded timeout including cleanup")
+
     return 0
 
 

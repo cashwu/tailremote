@@ -8,6 +8,7 @@ After each upstream merge, even if Git reports no conflicts, review the merged c
 
 - Keep Mac clipboard monitoring off until the host opts in. Test joining, leaving and reconnecting. Each change must stop automatic sharing. Manual paste and clipboard API access remain available. The switch is not an access control for connected viewers.
 - Check the [Mbed TLS release checksum](https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.8/mbedtls-3.6.8-sha256sum.txt) against both build scripts. Rebuild the pinned dependency (3.6.8) and run the [TailRTC tests](tailrtc/README.md#building--testing) after a version change.
+- Verify the macOS viewer only navigates to the selected online Tailscale node over HTTPS on port 7443. Reject foreign pages, popups, unexpected attachments and download redirects. Test save cancellation, no overwrite, window cleanup and paste consent. Never scan or control external browser windows. Only an explicit browser handoff may open a verified root or display URL. Run the [packaged viewer checks](docs/DEVELOPMENT.md#macos) and verify release isolation.
 - Keep automatic checks, downloads and installation out of the macOS app. Verify the menu and footer have no update controls, the CLI rejects `update`, and local and remote update endpoints return 404.
 - Verify that only Tailscale is available for remote access. The UI, CLI, local API and saved settings must not enable LAN / VPN.
 - Verify that Remote Unlock cannot register or start the privileged helper or forward input to it. Keep removal of an existing helper available.

@@ -18,7 +18,22 @@ This builds `TailRemote.app`, installs it to `~/Applications/TailRemote.app`, an
 
 Settings are persisted in `~/Library/Application Support/TailRemote/settings.json`.
 
-For local macOS GUI tests, run `./macos/build.sh --ui-test` followed by `python3 tests/macos/ui_smoke_fuzz.py` from the repository root in a logged-in desktop session. The test bundle uses `com.reddawn.tailremote.uitest` to isolate it from the installed app. Run `./macos/build.sh` again before using the normal release bundle.
+For local macOS GUI tests, run `./macos/build.sh --ui-test` followed by `python3 tests/macos/ui_smoke_fuzz.py` from the repository root in a logged-in desktop session. The test bundle uses `com.reddawn.tailremote.uitest` to isolate it from the installed app. The default run gives smoke and fuzz a shared 15 seconds, then runs the viewer with a separate 60 seconds including cleanup. Use `--mode viewer --viewer-timeout 60` for the viewer alone. This uses a random loopback port, synthetic media and isolated WebKit storage. A missing desktop, WebRTC, canvas capture, either video stream or a completion marker fails the release job. The macOS 26 runner needs separate verification.
+
+From the repo root, check the ordinary debug binary before building the UI app. After the GUI tests, preserve the UI evidence before rebuilding in the same location.
+
+```sh
+swift build --package-path macos
+python3 tests/macos/viewer_bundle.py debug macos/.build/debug/TailRemote
+./macos/build.sh --ui-test
+python3 tests/macos/ui_smoke_fuzz.py
+evidence=$(mktemp -d)/viewer
+python3 tests/macos/viewer_bundle.py save "$evidence"
+TAILREMOTE_UI_TEST=0 ./macos/build.sh --release
+python3 tests/macos/viewer_bundle.py compare "$evidence"
+```
+
+Use the normal release and MacMini for [A1–A8](viewer.md#驗收範例). Check both entry points, two displays, browser handoff, both fullscreen modes, real audio and input, paste permission and denial, clipboard opt-in, upload and download, and preferences across launches. Verify discovery on opening and refocusing the main window, its eight-second refresh and stopping when hidden. The synthetic test drives refresh explicitly. Record macOS 13 compatibility and hardened runtime separately. Chrome tests cover only the browser.
 
 ### Windows
 Requires CMake 3.24+ and Visual Studio 2022 Build Tools. See [windows/README.md](../windows/README.md) for full Windows setup and build instructions:

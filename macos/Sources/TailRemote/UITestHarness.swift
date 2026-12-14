@@ -13,7 +13,10 @@
         }
 
         static func isEnabled(_ args: [String]) -> Bool {
-            args.contains("--ui-quit") || args.contains("--ui-smoke") || args.contains("--ui-fuzz")
+            #if TAILREMOTE_UI_TEST
+                if args.contains("--ui-viewer") { return true }
+            #endif
+            return args.contains("--ui-quit") || args.contains("--ui-smoke") || args.contains("--ui-fuzz")
         }
 
         private static func log(_ msg: String) {
@@ -113,6 +116,19 @@
 
         static func run(delegate: AppDelegate, args: [String]) {
             check(delegate.mainWindow == nil && NSApp.activationPolicy() == .accessory, "cold launch")
+            #if TAILREMOTE_UI_TEST
+                if ViewerHarness.enabled {
+                    Task {
+                        do {
+                            try await ViewerHarness.run(delegate)
+                            log("[ui-viewer] PASS")
+                            log("[ui-test] terminating cleanly")
+                            exit(0)
+                        } catch { fail(String(describing: error)) }
+                    }
+                    return
+                }
+            #endif
             if args.contains("--ui-quit") {
                 menu(delegate, "menu.quit")
                 let button = alertButton("menu.quit")

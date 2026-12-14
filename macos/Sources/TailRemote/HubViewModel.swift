@@ -37,7 +37,8 @@ struct HubState: Equatable {
 
     var directShareURL: String? {
         guard directEnabled, !directToken.isEmpty else { return nil }
-        let ip = directInterfaces.first(where: { $0.address == selectedDirectAddress })?.address
+        let ip =
+            directInterfaces.first(where: { $0.address == selectedDirectAddress })?.address
             ?? directInterfaces.first?.address
         guard let ip else { return nil }
         return DirectNetwork.shareURL(ip: ip, port: directPort, token: directToken)
@@ -139,11 +140,11 @@ final class HubViewModel {
     var shareTab: ShareTab = .tailscale {
         didSet {
             #if !TAILREMOTE_RELEASE_APP || TAILREMOTE_UI_TEST
-            if !UITestHarness.isEnabled(CommandLine.arguments) {
-                UserDefaults.standard.set(shareTab == .direct ? "direct" : "tailscale", forKey: "ShareTab")
-            }
+                if !UITestHarness.isEnabled(CommandLine.arguments) {
+                    UserDefaults.standard.set(shareTab == .direct ? "direct" : "tailscale", forKey: "ShareTab")
+                }
             #else
-            UserDefaults.standard.set(shareTab == .direct ? "direct" : "tailscale", forKey: "ShareTab")
+                UserDefaults.standard.set(shareTab == .direct ? "direct" : "tailscale", forKey: "ShareTab")
             #endif
             if shareTab != oldValue { notifyChange() }
         }
@@ -162,7 +163,8 @@ final class HubViewModel {
 
     var directShareURL: String? {
         guard directEnabled, !directToken.isEmpty else { return nil }
-        let ip = directInterfaces.first(where: { $0.address == selectedDirectAddress })?.address
+        let ip =
+            directInterfaces.first(where: { $0.address == selectedDirectAddress })?.address
             ?? directInterfaces.first?.address
         guard let ip else { return nil }
         return DirectNetwork.shareURL(ip: ip, port: directPort, token: directToken)
@@ -272,7 +274,8 @@ final class HubViewModel {
     }
 
     private var viewingEpoch: UInt64 = 0
-    private var peerViewingUpdates: [String: (viewing: Bool, epoch: UInt64)] = [:]
+    private var viewingResults = ViewingResults()
+    private var discoveryEpoch: UInt64 = 0
     private var refreshInFlight = false
 
     func refreshPeers(skipSync: Bool = false, background: Bool = false) async {
@@ -282,7 +285,9 @@ final class HubViewModel {
         guard !refreshInFlight else { return }
         refreshInFlight = true
         let silentRetry = background && discoveryError != nil && peers.isEmpty
+        viewingEpoch &+= 1
         let startEpoch = viewingEpoch
+        discoveryEpoch = startEpoch
         if !silentRetry {
             performBatch {
                 discovering = true
@@ -296,7 +301,11 @@ final class HubViewModel {
         if !skipSync {
             await onSyncTailnet()
         }
-        guard let access = host.access else {
+        var nodes = host.access?.peers
+        #if TAILREMOTE_UI_TEST
+            if ViewerHarness.enabled { nodes = [ViewerHarness.node] }
+        #endif
+        guard let nodes else {
             performBatch {
                 peers = []
                 discoveryError = host.networkError
@@ -308,7 +317,9 @@ final class HubViewModel {
         if peers.isEmpty {
             onPartial = { [weak self] partial in
                 _ = Task { @MainActor [weak self] in
-                    guard let self, self.refreshInFlight, partial.count > self.peers.count else { return }
+                    guard let self, self.refreshInFlight, self.discoveryEpoch == startEpoch,
+                        partial.count > self.peers.count
+                    else { return }
                     let merged = self.reconcileViewing(partial, since: startEpoch)
                     self.performBatch {
                         self.discoveryError = nil
@@ -323,7 +334,7 @@ final class HubViewModel {
         do {
             let found = try await PeerDiscovery.discover(
                 recent: readRecent(),
-                nodes: access.peers,
+                nodes: nodes,
                 onPartial: onPartial
             )
             let merged = reconcileViewing(found, since: startEpoch)
@@ -338,18 +349,7 @@ final class HubViewModel {
     }
 
     private func reconcileViewing(_ found: [DesktopPeer], since startEpoch: UInt64) -> [DesktopPeer] {
-        guard viewingEpoch > startEpoch else { return found }
-        return found.map { p in
-            guard let recent = peerViewingUpdates[p.id], recent.epoch > startEpoch, recent.viewing != p.viewing else {
-                return p
-            }
-            return DesktopPeer(
-                id: p.id, name: p.name, available: p.available,
-                latencyMs: p.latencyMs, networkPath: p.networkPath,
-                viewing: recent.viewing, deviceType: p.deviceType, url: p.url,
-                lan: p.lan, lastSeen: p.lastSeen
-            )
-        }
+        found.map { viewingResults.merge($0, epoch: startEpoch) }
     }
 
     func copyURL() {
@@ -477,8 +477,7 @@ final class HubViewModel {
         Task { [weak self] in
             guard let self else { return }
             do {
-                if enabled { try SMAppService.mainApp.register() }
-                else { try await SMAppService.mainApp.unregister() }
+                if enabled { try SMAppService.mainApp.register() } else { try await SMAppService.mainApp.unregister() }
             } catch {
                 NSLog("TailRemote login item: %@", error.localizedDescription)
             }
@@ -498,36 +497,23 @@ final class HubViewModel {
         }
     }
 
-    func setPeerViewing(id: String, viewing: Bool) {
-        viewingEpoch &+= 1
-        peerViewingUpdates[id] = (viewing, viewingEpoch)
-        guard let idx = peers.firstIndex(where: { $0.id == id }), peers[idx].viewing != viewing else { return }
-        let p = peers[idx]
-        peers[idx] = DesktopPeer(
-            id: p.id, name: p.name, available: p.available,
-            latencyMs: p.latencyMs, networkPath: p.networkPath,
-            viewing: viewing, deviceType: p.deviceType, url: p.url,
-            lan: p.lan, lastSeen: p.lastSeen
-        )
-        onPeersUpdated(peers)
-    }
-
     func refreshViewingPeers() {
-        let targets = peers.compactMap { peer -> (String, URL)? in
-            guard peer.available, peer.viewing, let url = peer.url else { return nil }
-            return (peer.id, url)
-        }
+        let targets = peers.filter { $0.available && $0.viewing && $0.url != nil }
         guard !targets.isEmpty else { return }
-        Task { [weak self] in
-            await withTaskGroup(of: (String, Bool?).self) { group in
-                for (id, url) in targets {
-                    group.addTask { (id, await PeerDiscovery.probeViewing(url: url)) }
-                }
-                for await (id, viewing) in group {
-                    guard let self, let viewing else { continue }
-                    if !self.connectingPeerIDs.contains(id) {
-                        self.setPeerViewing(id: id, viewing: viewing)
-                    }
+        viewingEpoch &+= 1
+        let epoch = viewingEpoch
+        for target in targets {
+            guard let url = target.url else { continue }
+            Task { [weak self] in
+                guard let viewing = await PeerDiscovery.probeViewing(url: url), let self,
+                    let index = self.peers.firstIndex(where: { $0.id == target.id && $0.url == url })
+                else { return }
+                var result = self.peers[index]
+                result.reportedViewing = viewing
+                let merged = self.viewingResults.merge(result, epoch: epoch)
+                if merged != self.peers[index] {
+                    self.peers[index] = merged
+                    self.onPeersUpdated(self.peers)
                 }
             }
         }
@@ -574,7 +560,8 @@ final class HubViewModel {
                 }
             } catch {
                 let raw = error.localizedDescription
-                let key = (raw.contains("no online TailRemote peer") || raw.contains("Not on "))
+                let key =
+                    (raw.contains("no online TailRemote peer") || raw.contains("Not on "))
                     ? "devices.wakeNoRelay"
                     : "devices.wakeFailed"
                 let msg = AppLanguage.shared.t(key)
@@ -590,5 +577,26 @@ final class HubViewModel {
                 }
             }
         }
+    }
+}
+
+struct ViewingResults {
+    private var latest: [String: (URL, UInt64, Bool)] = [:]
+
+    mutating func merge(_ peer: DesktopPeer, epoch: UInt64) -> DesktopPeer {
+        guard let url = peer.url else { return peer }
+        if let (source, accepted, value) = latest[peer.id], source == url,
+            accepted > epoch || peer.reportedViewing == nil
+        {
+            var merged = peer
+            merged.reportedViewing = value
+            return merged
+        }
+        if let value = peer.reportedViewing {
+            latest[peer.id] = (url, epoch, value)
+        } else if latest[peer.id]?.0 != url {
+            latest[peer.id] = nil
+        }
+        return peer
     }
 }

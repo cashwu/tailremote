@@ -6,7 +6,8 @@ struct DesktopPeer: Sendable, Equatable {
     let available: Bool
     let latencyMs: Int?
     let networkPath: String?
-    let viewing: Bool
+    var reportedViewing: Bool?
+    var viewing: Bool { reportedViewing ?? false }
     let deviceType: String?
     let url: URL?
     let lan: [LANInterface]
@@ -21,7 +22,7 @@ struct DesktopPeer: Sendable, Equatable {
         available: Bool,
         latencyMs: Int? = nil,
         networkPath: String? = nil,
-        viewing: Bool = false,
+        viewing: Bool? = nil,
         deviceType: String? = nil,
         url: URL? = nil,
         lan: [LANInterface] = [],
@@ -32,7 +33,7 @@ struct DesktopPeer: Sendable, Equatable {
         self.available = available
         self.latencyMs = latencyMs
         self.networkPath = networkPath
-        self.viewing = viewing
+        self.reportedViewing = viewing
         self.deviceType = deviceType
         self.url = url
         self.lan = lan
@@ -50,28 +51,32 @@ enum PeerDiscovery {
     }()
 
     static func probeViewing(url: URL) async -> Bool? {
-        let request = URLRequest(url: url.appendingPathComponent("api/device"),
-                                 cachePolicy: .reloadIgnoringLocalCacheData,
-                                 timeoutInterval: 1.5)
+        let request = URLRequest(
+            url: url.appendingPathComponent("api/device"),
+            cachePolicy: .reloadIgnoringLocalCacheData,
+            timeoutInterval: 1.5)
         guard let (data, response) = try? await directSession.data(for: request),
-              (response as? HTTPURLResponse)?.statusCode == 200,
-              let dict = try? JSONObject.decode(data),
-              dict["service"] as? String == "tailremote" else { return nil }
-        return JSONObject.bool(dict, "viewing") ?? false
+            (response as? HTTPURLResponse)?.statusCode == 200,
+            let dict = try? JSONObject.decode(data),
+            dict["service"] as? String == "tailremote"
+        else { return nil }
+        return JSONObject.bool(dict, "viewing")
     }
 
     static func checkControlDirection(_ viewer: TSAccess.Node, switchDirection: Bool) async throws {
         guard ["macOS", "windows", "linux"].contains(viewer.OS), let url = viewer.url else { return }
-        var request = URLRequest(url: url.appendingPathComponent("api/control-state"),
-                                 cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 3)
+        var request = URLRequest(
+            url: url.appendingPathComponent("api/control-state"),
+            cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 3)
         if switchDirection {
             request.httpMethod = "POST"
             request.setValue(url.absoluteString, forHTTPHeaderField: "Origin")
         }
         guard let (data, response) = try? await directSession.data(for: request),
-              (response as? HTTPURLResponse)?.statusCode == 200,
-              let dict = try? JSONObject.decode(data),
-              let viewing = JSONObject.bool(dict, "viewing") else { return }
+            (response as? HTTPURLResponse)?.statusCode == 200,
+            let dict = try? JSONObject.decode(data),
+            let viewing = JSONObject.bool(dict, "viewing")
+        else { return }
         if viewing && !switchDirection {
             throw ReverseControlActive()
         }
@@ -90,23 +95,26 @@ enum PeerDiscovery {
         cached: CachedPeerWOL?, latencyMs: Int
     ) -> DesktopPeer? {
         guard (response as? HTTPURLResponse)?.statusCode == 200,
-              let dict = try? JSONObject.decode(data),
-              dict["service"] as? String == "tailremote",
-              let name = dict["name"] as? String else { return nil }
-        let viewing = JSONObject.bool(dict, "viewing") ?? false
+            let dict = try? JSONObject.decode(data),
+            dict["service"] as? String == "tailremote",
+            let name = dict["name"] as? String
+        else { return nil }
+        let viewing = JSONObject.bool(dict, "viewing")
         let deviceType = dict["deviceType"] as? String
         let lan = ((dict["lan"] as? [[String: Any]]) ?? []).compactMap(LANInterface.init(dictionary:))
-        return DesktopPeer(id: node.ID, name: name, available: true,
-                           latencyMs: latencyMs, networkPath: node.activeNetworkPath,
-                           viewing: viewing, deviceType: deviceType, url: url,
-                           lan: lan.isEmpty ? (cached?.lan ?? []) : lan)
+        return DesktopPeer(
+            id: node.ID, name: name, available: true,
+            latencyMs: latencyMs, networkPath: node.activeNetworkPath,
+            viewing: viewing, deviceType: deviceType, url: url,
+            lan: lan.isEmpty ? (cached?.lan ?? []) : lan)
     }
 
     static func parseRFC3339(_ raw: String?) -> Date? {
         guard let raw, !raw.isEmpty else { return nil }
         let b = Array(raw.utf8)
         guard b.count >= 20, b[4] == 45, b[7] == 45, (b[10] == 84 || b[10] == 116 || b[10] == 32),
-              b[13] == 58, b[16] == 58 else { return nil }
+            b[13] == 58, b[16] == 58
+        else { return nil }
         func num(_ i: Int, _ len: Int) -> Int? {
             guard i + len <= b.count else { return nil }
             var v = 0
@@ -118,11 +126,12 @@ enum PeerDiscovery {
             return v
         }
         guard let year = num(0, 4), year >= 2000,
-              let mon = num(5, 2), (1...12).contains(mon),
-              let day = num(8, 2), (1...31).contains(day),
-              let hour = num(11, 2), (0...23).contains(hour),
-              let min = num(14, 2), (0...59).contains(min),
-              let sec = num(17, 2), (0...60).contains(sec) else { return nil }
+            let mon = num(5, 2), (1...12).contains(mon),
+            let day = num(8, 2), (1...31).contains(day),
+            let hour = num(11, 2), (0...23).contains(hour),
+            let min = num(14, 2), (0...59).contains(min),
+            let sec = num(17, 2), (0...60).contains(sec)
+        else { return nil }
         var idx = 19
         if idx < b.count && b[idx] == 46 {
             idx += 1
@@ -135,7 +144,8 @@ enum PeerDiscovery {
         } else if b[idx] == 43 || b[idx] == 45 {
             let sign = b[idx] == 43 ? 1 : -1
             guard idx + 6 <= b.count, b[idx + 3] == 58,
-                  let tzh = num(idx + 1, 2), let tzm = num(idx + 4, 2) else { return nil }
+                let tzh = num(idx + 1, 2), let tzm = num(idx + 4, 2)
+            else { return nil }
             tzOffset = sign * (tzh * 3600 + tzm * 60)
             idx += 6
         } else {
@@ -155,13 +165,18 @@ enum PeerDiscovery {
     }
 
     @inline(never)
-    private static func offlinePeer(node: TSAccess.Node, cached: CachedPeerWOL?, recent: [String: String]) -> DesktopPeer? {
+    private static func offlinePeer(node: TSAccess.Node, cached: CachedPeerWOL?, recent: [String: String])
+        -> DesktopPeer?
+    {
         let lastSeen = parseRFC3339(node.LastSeen)
         if let cached {
-            return DesktopPeer(id: node.ID, name: recent[node.ID] ?? cached.name, available: false,
-                               deviceType: cached.deviceType, url: node.url, lan: cached.lan, lastSeen: lastSeen)
+            return DesktopPeer(
+                id: node.ID, name: recent[node.ID] ?? cached.name, available: false,
+                deviceType: cached.deviceType, url: node.url, lan: cached.lan, lastSeen: lastSeen)
         }
-        return recent[node.ID].map { DesktopPeer(id: node.ID, name: $0, available: false, url: node.url, lastSeen: lastSeen) }
+        return recent[node.ID].map {
+            DesktopPeer(id: node.ID, name: $0, available: false, url: node.url, lastSeen: lastSeen)
+        }
     }
 
     @inline(never)
@@ -170,13 +185,15 @@ enum PeerDiscovery {
     ) -> [DesktopPeer] {
         var latestByID: [String: TSAccess.Node] = [:]
         for n in latestNodes { latestByID[n.ID] = n }
-        let finalPeers = sortedPeers(probed.map { peer in
-            guard peer.available, let node = latestByID[peer.id] else { return peer }
-            return DesktopPeer(id: peer.id, name: peer.name, available: true,
-                               latencyMs: peer.latencyMs, networkPath: node.activeNetworkPath ?? peer.networkPath,
-                               viewing: peer.viewing, deviceType: peer.deviceType, url: peer.url ?? node.url,
-                               lan: peer.lan)
-        })
+        let finalPeers = sortedPeers(
+            probed.map { peer in
+                guard peer.available, let node = latestByID[peer.id] else { return peer }
+                return DesktopPeer(
+                    id: peer.id, name: peer.name, available: true,
+                    latencyMs: peer.latencyMs, networkPath: node.activeNetworkPath ?? peer.networkPath,
+                    viewing: peer.reportedViewing, deviceType: peer.deviceType, url: peer.url ?? node.url,
+                    lan: peer.lan)
+            })
         WakeOnLAN.cacheOnlinePeers(finalPeers, to: wolCacheURL)
         return finalPeers
     }
@@ -195,23 +212,28 @@ enum PeerDiscovery {
                 let cached = cachedWOL[node.ID]
                 group.addTask {
                     if node.Online, let url = node.url {
-                        let request = URLRequest(url: url.appendingPathComponent("api/device"),
-                                                 cachePolicy: .reloadIgnoringLocalCacheData,
-                                                 timeoutInterval: 2)
+                        let request = URLRequest(
+                            url: url.appendingPathComponent("api/device"),
+                            cachePolicy: .reloadIgnoringLocalCacheData,
+                            timeoutInterval: 2)
                         let started = CFAbsoluteTimeGetCurrent()
                         if let (data, response) = try? await directSession.data(for: request) {
                             var ms = max(1, Int(((CFAbsoluteTimeGetCurrent() - started) * 1000).rounded()))
-                            if var peer = parseOnlinePeer(data: data, response: response, node: node, url: url, cached: cached, latencyMs: ms) {
+                            if var peer = parseOnlinePeer(
+                                data: data, response: response, node: node, url: url, cached: cached, latencyMs: ms)
+                            {
                                 // On background refreshes, measure one warm 1-RTT if the first probe paid cold TCP+TLS cost.
                                 if ms > 100, onPartial == nil {
                                     let warmStart = CFAbsoluteTimeGetCurrent()
                                     if let (_, warmResp) = try? await directSession.data(for: request),
-                                       (warmResp as? HTTPURLResponse)?.statusCode == 200 {
+                                        (warmResp as? HTTPURLResponse)?.statusCode == 200
+                                    {
                                         ms = max(1, Int(((CFAbsoluteTimeGetCurrent() - warmStart) * 1000).rounded()))
-                                        peer = DesktopPeer(id: peer.id, name: peer.name, available: true,
-                                                           latencyMs: ms, networkPath: peer.networkPath,
-                                                           viewing: peer.viewing, deviceType: peer.deviceType,
-                                                           url: peer.url, lan: peer.lan)
+                                        peer = DesktopPeer(
+                                            id: peer.id, name: peer.name, available: true,
+                                            latencyMs: ms, networkPath: peer.networkPath,
+                                            viewing: peer.reportedViewing, deviceType: peer.deviceType,
+                                            url: peer.url, lan: peer.lan)
                                     }
                                 }
                                 return peer
@@ -232,6 +254,9 @@ enum PeerDiscovery {
             }
             return peers
         }
+        #if TAILREMOTE_UI_TEST
+            if ViewerHarness.enabled { return sortedPeers(probed) }
+        #endif
         // Re-read Tailscale status once after probing so Active/CurAddr/Relay reflect the fresh traffic.
         let latestNodes: [TSAccess.Node]
         if probed.contains(where: \.available), let latest = try? await TSAccess.peers() {
