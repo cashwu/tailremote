@@ -19,6 +19,7 @@ final class PlatformTransfer {
     nonisolated static let maxTransferIdLength = 48
     private nonisolated static let clipboardFileTTL: TimeInterval = 24 * 60 * 60
     private var timer: Timer?
+    var isWatchingClipboard: Bool { timer != nil }
     private var lastChangeCount = NSPasteboard.general.changeCount
     private var downloads: [String: DownloadEntry] = [:]
     private var downloadOrder: [String] = []
@@ -47,7 +48,10 @@ final class PlatformTransfer {
             guard timer == nil else { return }
             lastChangeCount = NSPasteboard.general.changeCount
             timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
-                Task { @MainActor in self?.pollPasteboard() }
+                Task { @MainActor in
+                    guard let self, self.isWatchingClipboard else { return }
+                    self.pollPasteboard()
+                }
             }
         } else {
             timer?.invalidate()

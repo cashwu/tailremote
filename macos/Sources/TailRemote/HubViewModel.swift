@@ -34,8 +34,6 @@ struct HubState: Equatable {
     let directCopied: Bool
     let shareTab: HubViewModel.ShareTab
     let aiCopiedTarget: AICopyTarget?
-    let updaterState: AppUpdater.State
-    let appVersion: String
 
     var directShareURL: String? {
         guard directEnabled, !directToken.isEmpty else { return nil }
@@ -197,7 +195,6 @@ final class HubViewModel {
 
     func makeState() -> HubState {
         let incoming = Set(peers.compactMap { host.media.isControlled(by: $0.id) ? $0.id : nil })
-        let updater = AppUpdater.shared
         return HubState(
             languageCode: AppLanguage.shared.resolvedCode,
             deviceName: deviceName,
@@ -226,9 +223,7 @@ final class HubViewModel {
             directError: directError,
             directCopied: directCopied,
             shareTab: shareTab,
-            aiCopiedTarget: aiCopiedTarget,
-            updaterState: updater.state,
-            appVersion: updater.currentVersion
+            aiCopiedTarget: aiCopiedTarget
         )
     }
 
@@ -261,11 +256,7 @@ final class HubViewModel {
             accessibility = perms["control"] ?? false
             launchAtLogin = SMAppService.mainApp.status == .enabled
             lockScreenAccess = PrivilegedDaemonService.isEnabled
-            let prevConnections = connections
             connections = host.media.sessionCount
-            if prevConnections == 0 && connections > 0 {
-                AppUpdater.shared.checkIfStale()
-            }
             if !directInFlight {
                 directEnabled = host.directConfig.enabled
             }
@@ -288,7 +279,6 @@ final class HubViewModel {
         if background && host.access == nil && directEnabled {
             return
         }
-        AppUpdater.shared.checkIfStale()
         guard !refreshInFlight else { return }
         refreshInFlight = true
         let silentRetry = background && discoveryError != nil && peers.isEmpty

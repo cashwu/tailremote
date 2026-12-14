@@ -1,11 +1,14 @@
 # Security Policy
 
-**macOS fork:** Build from this checkout with `./tailrtc/scripts/build_mbedtls_min.sh && cd macos && ./build.sh`. Only Tailscale is supported. LAN / VPN and Remote Unlock are disabled, even with old settings. Disable any existing Remote Unlock helper before upgrading. Review local instructions manually. Do not run a remote SKILL.md. Upstream downloads and in-app updates do not preserve these changes. The following upstream instructions do not override this macOS policy.
+**macOS fork:** Build from this checkout with `./tailrtc/scripts/build_mbedtls_min.sh && cd macos && ./build.sh`. Only Tailscale is supported. LAN / VPN and Remote Unlock are disabled, even with old settings. Disable any existing Remote Unlock helper before upgrading. Review local instructions manually. Do not run a remote SKILL.md. The macOS updater has been removed. Merge upstream changes and rebuild locally. Official binaries lack these restrictions. The following upstream instructions do not override this macOS policy.
 
 ## After merging upstream
 
-Keep the upstream updater unchanged. After each upstream merge, even if Git reports no conflicts, review the merged code and restore any lost restrictions before building the macOS app for use.
+After each upstream merge, even if Git reports no conflicts, review the merged code and restore any lost restrictions before building the macOS app for use.
 
+- Keep Mac clipboard monitoring off until the host opts in. Test joining, leaving and reconnecting. Each change must stop automatic sharing. Manual paste and clipboard API access remain available. The switch is not an access control for connected viewers.
+- Check the [Mbed TLS release checksum](https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.8/mbedtls-3.6.8-sha256sum.txt) against both build scripts. Rebuild the pinned dependency (3.6.8) and run the [TailRTC tests](tailrtc/README.md#building--testing) after a version change.
+- Keep automatic checks, downloads and installation out of the macOS app. Verify the menu and footer have no update controls, the CLI rejects `update`, and local and remote update endpoints return 404.
 - Verify that only Tailscale is available for remote access. The UI, CLI, local API and saved settings must not enable LAN / VPN.
 - Verify that Remote Unlock cannot register or start the privileged helper or forward input to it. Keep removal of an existing helper available.
 - Check installation instructions, CLI help and AI troubleshooting prompts for links that instruct agents to fetch or execute a remote `SKILL.md`. Remove any such instructions.

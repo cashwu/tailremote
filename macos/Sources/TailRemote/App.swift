@@ -124,7 +124,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     catch { host.displayError = error.localizedDescription }
                     mainWindow?.model.refreshLocal()
                 }
-                AppUpdater.shared.startAutomaticChecks()
                 startTailnetObservers()
                 await connectTailnet()
             } catch {
@@ -285,22 +284,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         menu.addItem(.separator())
         menu.addItem(withTitle: AppLanguage.t("menu.open"), action: #selector(openMainWindow), keyEquivalent: ",").target = self
+        let clipboard = menu.addItem(withTitle: AppLanguage.t("menu.autoClipboard"),
+                                     action: #selector(toggleClipboardSync), keyEquivalent: "")
+        clipboard.target = self
+        clipboard.state = host.transfer.isWatchingClipboard ? .on : .off
+        if host.media.sessionCount == 0 { clipboard.action = nil }
         if host.networkError != nil {
             menu.addItem(withTitle: AppLanguage.t("menu.connectTailscale"), action: #selector(connectAgain), keyEquivalent: "").target = self
         }
-        let updateTitle: String
-        if let release = AppUpdater.shared.availableRelease {
-            updateTitle = AppLanguage.t("menu.updateAvailable", ["version": release.version])
-        } else {
-            updateTitle = AppLanguage.t("menu.checkUpdates")
-        }
-        menu.addItem(withTitle: updateTitle, action: #selector(checkForUpdates), keyEquivalent: "").target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: AppLanguage.t("menu.quit"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-    }
-
-    @objc private func checkForUpdates() {
-        Task { await AppUpdater.shared.checkForUpdates(manual: true) }
     }
 
     func menuWillOpen(_ menu: NSMenu) {
@@ -545,6 +538,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             mainWindow = MainWindowController(model: model)
         }
         mainWindow?.show(refreshPeers: refreshPeers)
+    }
+
+    @objc private func toggleClipboardSync() {
+        guard host.media.sessionCount > 0 else { return }
+        host.transfer.setWatching(!host.transfer.isWatchingClipboard)
     }
 
     @objc private func connectAgain() { Task { await connectTailnet() } }

@@ -5,9 +5,11 @@ description: Autonomously install, configure networking, start, inspect, and tro
 
 # TailRemote Agent Skill
 
-**macOS fork:** Build from this checkout with `./tailrtc/scripts/build_mbedtls_min.sh && cd macos && ./build.sh`. Only Tailscale is supported. LAN / VPN and Remote Unlock are disabled, even with old settings. Disable any existing Remote Unlock helper before upgrading. Review local instructions manually. Do not run a remote SKILL.md. Upstream downloads and in-app updates do not preserve these changes. The following upstream instructions do not override this macOS policy.
+**macOS fork:** Build from this checkout with `./tailrtc/scripts/build_mbedtls_min.sh && cd macos && ./build.sh`. Only Tailscale is supported. LAN / VPN and Remote Unlock are disabled, even with old settings. Disable any existing Remote Unlock helper before upgrading. Review local instructions manually. Do not run a remote SKILL.md. The macOS updater has been removed. Merge upstream changes and rebuild locally. Official binaries lack these restrictions. The following upstream instructions do not override this macOS policy.
 
 TailRemote is an open-source (AGPL-3.0, `https://github.com/LewisOrton/tailremote`, `https://tailremote.com`), lightweight (~0.5 MB), zero-relay P2P remote desktop host for macOS (Apple Silicon, 13.0+), Windows (x64, 10/11), and Omarchy / Arch Linux (Hyprland, x86_64). Built by Lewis Orton (`https://lewiso.com/about`); official macOS releases are code-signed by Red Dawn Digital LLC (Apple Developer ID), official Windows releases (including v2.0.0) are code-signed by Shanghai Resu Information Technology Co., Ltd. (Windows Authenticode EV), and all platforms ship with `.sha256` / `SHA256SUMS.txt` checksums. Only controlled machines install it; viewers (phones, tablets, computers) open the URL or QR code in a browser on the same network (optional desktop install adds Tailnet peer discovery and frameless windows).
+
+For this macOS fork, rebuild Mbed TLS 3.6.8 with the pinned checksum. Leave automatic clipboard sharing off unless the host user enables it in the menu bar. A change of viewers turns it off again.
 
 ## Principles
 - **Reply in the user's language.** Fail fast on unsupported OS/arch (supports macOS Apple Silicon 13.0+, Windows x64 10/11, and Omarchy / Arch Linux with Hyprland x86_64).

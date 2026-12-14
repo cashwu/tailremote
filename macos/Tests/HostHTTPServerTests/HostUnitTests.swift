@@ -5,6 +5,36 @@ import XCTest
 
 final class MacPolicyTests: XCTestCase {
     @MainActor
+    func testClipboardSharingRequiresOptInAfterViewerChanges() {
+        let host = HostController()
+        XCTAssertFalse(host.transfer.isWatchingClipboard)
+        host.media.onSessionCountChanged?(1)
+        XCTAssertFalse(host.transfer.isWatchingClipboard)
+        host.transfer.setWatching(true)
+        XCTAssertTrue(host.transfer.isWatchingClipboard)
+        host.media.onSessionCountChanged?(2)
+        XCTAssertFalse(host.transfer.isWatchingClipboard)
+        host.transfer.setWatching(true)
+        host.media.onSessionCountChanged?(0)
+        XCTAssertFalse(host.transfer.isWatchingClipboard)
+    }
+
+    @MainActor
+    func testOfficialUpdateEndpointsAreAbsent() async {
+        let host = HostController()
+        for local in [true, false] {
+            for path in ["/api/update/check", "/api/update/install"] {
+                let request = HostRequest(
+                    method: "POST", path: path, body: Data(), local: local,
+                    direct: false, directToken: nil, clientIP: nil, hostHeader: nil
+                )
+                let response = await host.handle(request)
+                XCTAssertEqual(response.status, 404, path)
+            }
+        }
+    }
+
+    @MainActor
     func testDisabledFeatures() async {
         let host = HostController()
         XCTAssertFalse(host.directConfig.enabled)

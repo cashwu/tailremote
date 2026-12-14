@@ -14,7 +14,7 @@
 | Tailscale-only transport enforcement | Application-level SDP filtering | **C engine enforced** (`100.64.0.0/10`, `::ffff:100.64.0.0/106`, `fd7a:115c:a1e0::/48`) |
 | Video/audio **receive**, SW codecs (VP8/VP9/AV1), NetEq, AEC3 | Yes (multi-MB) | **No** (a remote desktop host does not decode remote video or cancel mic echo) |
 | Multi-party SFU/MCU, Simulcast/SVC, TURN relay | Yes | **No** (point-to-point over Tailscale / LAN) |
-| Native footprint | **~12 MB** (stock `WebRTC.framework`) | **~325 KB** minimal Mbed TLS 3.6.4 + ~176 KB `CTailRTC`; **< 500 KB** total signed macOS `.dmg` & Windows `setup.exe` |
+| Native footprint | **~12 MB** (stock `WebRTC.framework`) | **~325 KB** minimal Mbed TLS (3.6.4 benchmark) + ~176 KB `CTailRTC`; **< 500 KB** total signed macOS `.dmg` & Windows `setup.exe` |
 
 ## Architecture & Module Map
 
@@ -51,7 +51,7 @@ Measured on Apple M3 Pro (`swift test -c release`), running a high-entropy deskt
 
 ## Building & Testing
 
-Requires CMake 3.16+. Either build the minimal macOS 13.0 Mbed TLS 3.6.4 subset automatically (`./tailrtc/scripts/build_mbedtls_min.sh`) or fall back to Homebrew (`brew install mbedtls@3`):
+Requires CMake 3.16+. Either build the minimal macOS 13.0 Mbed TLS 3.6.8 subset automatically (`./tailrtc/scripts/build_mbedtls_min.sh`) or fall back to Homebrew (`brew install mbedtls@3`):
 
 ```bash
 # Debug + ASan + UBSan (-Wall -Wextra -Werror)

@@ -305,7 +305,7 @@ int tailrtc_stun_build_binding_request(const char *remote_ufrag,
                                        uint8_t *out_buf,
                                        size_t out_cap);
 
-/* ---- DTLS (Mbed TLS 3.6.4) ---- */
+/* ---- DTLS (Mbed TLS 3.6.8) ---- */
 typedef struct tailrtc_dtls_s tailrtc_dtls_t;
 
 typedef int (*tailrtc_dtls_send_cb_t)(void *ctx, const uint8_t *buf, size_t len);

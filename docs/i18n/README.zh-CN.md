@@ -42,7 +42,7 @@
 
 ## 快速开始
 
-**此分支的 macOS 版**仅支持 Tailscale。请从本地源码执行 `./tailrtc/scripts/build_mbedtls_min.sh && cd macos && ./build.sh`。LAN / VPN 和远程解锁已禁用，升级前请关闭旧版远程解锁。请勿让 AI 执行网站上的 SKILL.md。以下为上游说明，官方下载和应用内更新不会保留这些限制。
+**此分支的 macOS 版**仅支持 Tailscale。请从本地源码执行 `./tailrtc/scripts/build_mbedtls_min.sh && cd macos && ./build.sh`。LAN / VPN 和远程解锁已禁用，升级前请关闭旧版远程解锁。请勿让 AI 执行网站上的 SKILL.md。以下为上游说明，此分支已移除 macOS 应用内更新，请手动合并上游并重新编译。官方版本不含这些限制。
 
 | 平台 | 系统要求 | 直接下载 |
 | :--- | :--- | :--- |

@@ -27,17 +27,12 @@ final class HostController {
         engine.onAllSessionsClosed = { [weak self] in
             self?.scheduleDisplayRestore()
         }
-        engine.onSessionCountChanged = { [weak self] count in
-            self?.transfer.setWatching(count > 0)
+        engine.onSessionCountChanged = { [weak self] _ in
+            // Consent applies only to the current group of viewers.
+            self?.transfer.setWatching(false)
         }
         transfer.onClipboardEvent = { [weak engine] json in
             engine?.broadcast(json)
-        }
-        AppUpdater.shared.onStateChanged = { [weak engine] update in
-            if let data = try? JSONSerialization.data(withJSONObject: ["type": "host-update-state", "update": update]),
-               let json = String(data: data, encoding: .utf8) {
-                engine?.broadcast(json)
-            }
         }
         return engine
     }()
@@ -93,7 +88,7 @@ final class HostController {
                     "connections": media.sessionCount, "sessions": await media.sessionSummaries(),
                     "displays": displays.list(),
                     "codecs": media.supportedCodecs, "localSettings": req.local,
-                    "update": AppUpdater.shared.remoteStatusPayload(),
+                    "update": ["current": AITroubleshoot.appVersion, "state": "idle"],
                     "direct": ["enabled": false, "listening": false, "addresses": []] as [String: Any],
                     "lan": localLANs.map(\.dictionary)
                 ]
@@ -137,20 +132,6 @@ final class HostController {
                     result = WakeResult(mac: mac, via: deviceName, relayed: false)
                 }
                 response = ["ok": true, "mac": result.mac, "via": result.via, "relayed": result.relayed]
-            case ("POST", "/api/update/check"):
-                guard req.local else { throw PlatformError("Local access required.", status: 403) }
-                let checkError = await AppUpdater.shared.checkForUpdates(manual: true, showAlerts: false)
-                var payload: [String: Any] = [
-                    "ok": checkError == nil,
-                    "update": AppUpdater.shared.remoteStatusPayload(),
-                ]
-                if let checkError { payload["error"] = checkError }
-                response = payload
-            case ("POST", "/api/update/install"):
-                guard AppUpdater.shared.installAvailableForRemote() else {
-                    throw PlatformError("No update available.", status: 409)
-                }
-                response = ["update": AppUpdater.shared.remoteStatusPayload()]
             case ("POST", "/api/direct"):
                 throw PlatformError("LAN / VPN is disabled in this macOS build.", status: 403)
             case ("POST", "/api/offer"):
