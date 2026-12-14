@@ -14,38 +14,11 @@ final class AppLanguage {
 
     private init() {}
 
-    nonisolated static func resolveSystem(_ preferredLanguages: [String] = Locale.preferredLanguages) -> String {
-        for raw in preferredLanguages {
-            if let matched = matchSupported(raw) {
-                return matched
-            }
-        }
-        return "en"
-    }
-
-    nonisolated static func matchSupported(_ raw: String) -> String? {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-        let lower = trimmed.lowercased()
-        if lower.hasPrefix("zh") {
-            if lower.contains("hant") || lower.contains("-tw") || lower.contains("_tw")
-                || lower.contains("-hk") || lower.contains("_hk")
-                || lower.contains("-mo") || lower.contains("_mo") {
-                return "zh-Hant"
-            }
-            return "zh-Hans"
-        }
-        let base = lower.replacingOccurrences(of: "_", with: "-").split(separator: "-").first.map(String.init) ?? lower
-        switch base {
-        case "en", "ja", "ko", "de", "fr", "es", "pt":
-            return base
-        default:
-            return nil
-        }
-    }
+    // The fork ships only zh-Hant and en and always shows zh-Hant; en fills missing keys.
+    static let defaultCode = "zh-Hant"
 
     var resolvedCode: String {
-        overrideCode ?? Self.resolveSystem()
+        overrideCode ?? Self.defaultCode
     }
 
     func t(_ key: String, _ args: [String: String] = [:]) -> String {

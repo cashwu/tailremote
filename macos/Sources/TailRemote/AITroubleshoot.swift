@@ -35,18 +35,18 @@ enum AITroubleshoot {
         platform: String = platformDescription,
         version: String = appVersion
     ) -> String {
-        let isZh = langCode == "zh-Hans" || langCode == "zh-Hant"
+        let isZh = langCode == "zh-Hant"
         let cleanContext = redact(context)
         let cleanError = redact(error)
         let cleanStatus = redact(status)
         if isZh {
             return """
-            请排查以下问题：
+            請排查以下問題：
             平台: \(platform)
             版本: \(version)
-            场景: \(cleanContext)
-            错误: \(cleanError)
-            状态: \(cleanStatus)
+            情境: \(cleanContext)
+            錯誤: \(cleanError)
+            狀態: \(cleanStatus)
             """
         }
         return """

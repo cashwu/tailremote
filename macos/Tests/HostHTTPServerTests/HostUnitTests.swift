@@ -856,13 +856,14 @@ final class TSAccessTests: XCTestCase {
             context: "Direct Network",
             error: "bind failed for http://192.168.1.2:7444/?token=secret123&foo=bar",
             status: "token=anotherSecret port=7444",
-            langCode: "zh-Hans",
+            langCode: "zh-Hant",
             platform: "macOS 15.4.0 (arm64)",
             version: "1.2.3"
         )
-        XCTAssertTrue(zhPrompt.hasPrefix("请排查以下问题："))
+        XCTAssertTrue(zhPrompt.hasPrefix("請排查以下問題："))
         XCTAssertTrue(zhPrompt.contains("平台: macOS 15.4.0 (arm64)"))
         XCTAssertTrue(zhPrompt.contains("版本: 1.2.3"))
+        XCTAssertTrue(zhPrompt.contains("狀態: "))
         XCTAssertTrue(zhPrompt.contains("token=<redacted>&foo=bar"))
         XCTAssertTrue(zhPrompt.contains("token=<redacted> port=7444"))
         XCTAssertFalse(zhPrompt.contains("secret123"))
@@ -2014,11 +2015,8 @@ final class DropTargetTests: XCTestCase {
             XCTAssertEqual(lang.relativeTime(from: now.addingTimeInterval(-7200), now: now), "2h ago")
             XCTAssertEqual(lang.relativeTime(from: now.addingTimeInterval(-172_800), now: now), "2d ago")
 
-            lang.overrideCode = "zh-Hans"
-            XCTAssertEqual(lang.relativeTime(from: now.addingTimeInterval(-7200), now: now), "2 小时前")
-
-            lang.overrideCode = "ja"
-            XCTAssertEqual(lang.relativeTime(from: now.addingTimeInterval(-7200), now: now), "2時間前")
+            lang.overrideCode = "zh-Hant"
+            XCTAssertEqual(lang.relativeTime(from: now.addingTimeInterval(-7200), now: now), "2 小時前")
         }
     }
 

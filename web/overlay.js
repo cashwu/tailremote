@@ -305,7 +305,7 @@ export function initOverlay({
 
   function buildAIPrompt(diag, rtcStats = null) {
     const lang = getLanguage();
-    const isZh = lang === 'zh-Hans' || lang === 'zh-Hant';
+    const isZh = lang === 'zh-Hant';
     const host = getHost();
     const prefs = getPrefs();
     const platform = `Web Viewer (${navigator.userAgent})`;
@@ -325,7 +325,7 @@ export function initOverlay({
     if (rtcStats) statusParts.push(rtcStats);
     const status = redactToken(statusParts.join(', '));
     if (isZh) {
-      return `请排查以下问题：\n平台: ${platform}\n版本: ${version}\n场景: ${ctx}\n错误: ${err}\n状态: ${status}`;
+      return `請排查以下問題：\n平台: ${platform}\n版本: ${version}\n情境: ${ctx}\n錯誤: ${err}\n狀態: ${status}`;
     }
     return `Troubleshoot this issue:\nPlatform: ${platform}\nVersion: ${version}\nContext: ${ctx}\nError: ${err}\nStatus: ${status}`;
   }

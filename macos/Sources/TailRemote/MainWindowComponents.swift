@@ -372,7 +372,7 @@ private struct PermissionRow {
 
 @MainActor
 struct PermissionsBanner {
-    // Only zh-Hant is maintained in this fork; other UI languages show the same text.
+    // Fixed zh-Hant text; the English UI is only kept as a fallback for missing keys.
     static let hint = "只在這台 Mac 要被遠端控制時需要，只連線其他 Mac 可略過。"
 
     let view = HubTheme.makeCard(cornerRadius: 14, hasShadow: true)

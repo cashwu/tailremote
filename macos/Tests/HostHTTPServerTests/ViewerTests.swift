@@ -7,7 +7,7 @@ import XCTest
 final class ViewerTests: XCTestCase {
     @MainActor
     func testViewerTranslations() {
-        XCTAssertEqual(AppLanguage.strings.count, 9)
+        XCTAssertEqual(AppLanguage.strings.count, 2)
         for (language, table) in AppLanguage.strings {
             for key in ["retry", "openBrowser", "loadFailed", "sourceChanged", "downloadFailed", "fileExists"] {
                 XCTAssertFalse(table["viewer." + key, default: ""].isEmpty, language + key)

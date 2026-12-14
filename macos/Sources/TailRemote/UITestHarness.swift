@@ -317,7 +317,7 @@
             // The main window keeps the light Latte theme regardless of the system appearance.
             check(win.appearance?.name == .aqua && !HubTheme.isDark(win.effectiveAppearance), "smoke-light")
 
-            for code in ["ja", "zh-Hans", "de", "en"] {
+            for code in ["zh-Hant", "en"] {
                 AppLanguage.shared.overrideCode = code
                 win.layoutIfNeeded()
                 checkInvariants(win, "smoke-lang")
@@ -348,7 +348,7 @@
             let model = ctrl.model
             let peers = makePeers()
             let ifaces = makeIfaces()
-            let langs = ["en", "zh-Hans", "zh-Hant", "ja", "ko", "de", "fr", "es", "pt"]
+            let langs = ["en", "zh-Hant"]
             var state = seed
             var isOpen = win.isVisible
             var popoverOpen = false
