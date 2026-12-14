@@ -19,12 +19,8 @@ final class HostController {
     var access: TSAccess?
     var networkError: String?
     var displayError: String?
-    var directConfig: DirectNetworkConfig = SettingsStore.loadDirectNetwork()
-    private var directListening = false
-    var directError: String?
-    var onDirectConfigChanged: ((DirectNetworkConfig) async throws -> Void)?
-    private var directUpdating = false
-    private var directWaiters: [CheckedContinuation<Void, Never>] = []
+    let directConfig = DirectNetworkConfig()
+    let directError: String? = nil
     private var restoreTask: Task<Void, Never>?
     lazy var media: MediaEngine = {
         let engine = MediaEngine()
@@ -57,72 +53,7 @@ final class HostController {
     }
 
     func updateDirect(enabled: Bool? = nil, port: UInt16? = nil, rotateToken: Bool = false) async throws -> DirectNetworkConfig {
-        if directUpdating {
-            await withCheckedContinuation { directWaiters.append($0) }
-        }
-        directUpdating = true
-        defer {
-            if directWaiters.isEmpty { directUpdating = false }
-            else { directWaiters.removeFirst().resume() }
-        }
-        var next = directConfig
-        if let enabled { next.enabled = enabled }
-        if let port {
-            guard port >= 1024, port != TSAccess.localPort, port != UInt16(TSAccess.remotePort) else {
-                throw PlatformError("Direct port must be between 1024 and 65535 (excluding 7443 and 17581).", status: 400)
-            }
-            next.port = port
-        }
-        if rotateToken || (next.enabled && next.token.isEmpty) {
-            next.token = DirectNetworkConfig.generateToken()
-        }
-        do {
-            try await onDirectConfigChanged?(next)
-            do {
-                try SettingsStore.saveDirectNetwork(next)
-            } catch {
-                try? await onDirectConfigChanged?(directConfig)
-                throw error
-            }
-            if !next.enabled || next.token != directConfig.token {
-                media.endDirectViewers()
-            }
-            directListening = next.enabled
-            directConfig = next
-            directError = nil
-            return next
-        } catch {
-            directError = error.localizedDescription
-            throw error
-        }
-    }
-
-    func directStatusPayload(includeToken: Bool) -> [String: Any] {
-        let ifaces = DirectNetwork.interfaces()
-        let addresses = ifaces.map { iface -> [String: Any] in
-            var row: [String: Any] = [
-                "interface": iface.name,
-                "address": iface.address,
-                "label": iface.label,
-                "url": DirectNetwork.baseURL(ip: iface.address, port: directConfig.port)
-            ]
-            if includeToken && !directConfig.token.isEmpty {
-                row["shareUrl"] = DirectNetwork.shareURL(ip: iface.address, port: directConfig.port, token: directConfig.token)
-            }
-            return row
-        }
-        var payload: [String: Any] = [
-            "enabled": directConfig.enabled,
-            "listening": directListening,
-            "port": Int(directConfig.port),
-            "addresses": addresses
-        ]
-        if let directError { payload["error"] = directError }
-        if includeToken && !directConfig.token.isEmpty {
-            payload["token"] = directConfig.token
-            payload["urls"] = ifaces.map { DirectNetwork.shareURL(ip: $0.address, port: directConfig.port, token: directConfig.token) }
-        }
-        return payload
+        throw PlatformError("LAN / VPN is disabled in this macOS build.", status: 403)
     }
 
     private static let supportedFrameRates = [30, 60, 90, 120]
@@ -163,7 +94,7 @@ final class HostController {
                     "displays": displays.list(),
                     "codecs": media.supportedCodecs, "localSettings": req.local,
                     "update": AppUpdater.shared.remoteStatusPayload(),
-                    "direct": directStatusPayload(includeToken: req.local),
+                    "direct": ["enabled": false, "listening": false, "addresses": []] as [String: Any],
                     "lan": localLANs.map(\.dictionary)
                 ]
                 if !req.direct {
@@ -221,19 +152,7 @@ final class HostController {
                 }
                 response = ["update": AppUpdater.shared.remoteStatusPayload()]
             case ("POST", "/api/direct"):
-                guard req.local else { throw PlatformError("Local access required.", status: 403) }
-                let body = try JSONObject.decode(req.body)
-                let enabled = try JSONObject.optBool(body, "enabled")
-                let rotateToken = try JSONObject.optBool(body, "rotateToken") == true
-                var portValue: UInt16?
-                if let p = try JSONObject.optInt(body, "port") {
-                    guard (1024...65535).contains(p) else {
-                        throw PlatformError("Direct port must be between 1024 and 65535.", status: 400)
-                    }
-                    portValue = UInt16(p)
-                }
-                _ = try await updateDirect(enabled: enabled, port: portValue, rotateToken: rotateToken)
-                response = directStatusPayload(includeToken: true)
+                throw PlatformError("LAN / VPN is disabled in this macOS build.", status: 403)
             case ("POST", "/api/offer"):
                 do {
                     PlatformPower.wakeDisplay()

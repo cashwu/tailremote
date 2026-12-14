@@ -54,7 +54,7 @@ enum TailRemoteCLI {
         case "display":
             code = runDisplay(args: rest)
         case "direct":
-            code = runDirect(args: rest)
+            code = fail("LAN / VPN is disabled in this macOS build.")
         case "wake":
             code = runWake(args: rest)
         default:
@@ -78,13 +78,9 @@ enum TailRemoteCLI {
           tailremote display add --width W --height H [--hidpi]
                                              Create a virtual display
           tailremote display remove          Remove the virtual display
-          tailremote direct on [--port N]    Enable Direct Network (LAN / VPN) listener
-          tailremote direct off              Disable Direct Network listener
-          tailremote direct rotate-token     Generate a new Direct Network access token
           tailremote wake <peer|mac>         Send Wake-on-LAN packet to an offline peer or MAC
           tailremote --help                  Show this help message
 
-        Troubleshooting & agent guide: https://tailremote.com/SKILL.md
         """)
     }
 
@@ -287,65 +283,6 @@ enum TailRemoteCLI {
         }
     }
 
-    private static func runDirect(args: [String]) -> Int32 {
-        guard let action = args.first else {
-            return fail("Usage: tailremote direct on [--port N] | off | rotate-token")
-        }
-        var payload: [String: Any] = [:]
-        switch action {
-        case "on":
-            payload["enabled"] = true
-            if let port = intFlag("--port", in: args) {
-                payload["port"] = port
-            }
-        case "off":
-            payload["enabled"] = false
-        case "rotate-token":
-            payload["rotateToken"] = true
-        default:
-            return fail("Unknown direct subcommand: \(action)")
-        }
-
-        let result = localRequest(method: "POST", path: "/api/direct", body: payload, timeout: 10)
-        switch result {
-        case .notRunning:
-            // Host is not running; persist directly to settings.json for next launch.
-            var cfg = SettingsStore.loadDirectNetwork()
-            if let enabled = payload["enabled"] as? Bool { cfg.enabled = enabled }
-            if let port = payload["port"] as? Int {
-                guard (1024...65535).contains(port), port != Int(TSAccess.localPort), port != TSAccess.remotePort else {
-                    return fail("Direct port must be between 1024 and 65535 (excluding 7443 and 17581).")
-                }
-                cfg.port = UInt16(port)
-            }
-            if (payload["rotateToken"] as? Bool) == true || (cfg.enabled && cfg.token.isEmpty) {
-                cfg.token = DirectNetworkConfig.generateToken()
-            }
-            do {
-                try SettingsStore.saveDirectNetwork(cfg)
-            } catch {
-                return fail(error.localizedDescription)
-            }
-            let ifaces = DirectNetwork.interfaces()
-            let urls = ifaces.map { DirectNetwork.shareURL(ip: $0.address, port: cfg.port, token: cfg.token) }
-            out("Direct:   \(cfg.enabled ? "enabled" : "disabled") (port \(cfg.port); starts on next `tailremote start`)")
-            if cfg.enabled, !urls.isEmpty { printSection("URLs:", urls) }
-            return 0
-        case .transportError(let message):
-            return fail(message)
-        case .response(let code, let data):
-            guard code == 200, let data,
-                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-                return fail(extractError(data) ?? "Could not update Direct Network settings.")
-            }
-            let enabled = (obj["enabled"] as? Bool) == true
-            let port = obj["port"] as? Int ?? Int(DirectNetworkConfig.defaultPort)
-            out("Direct:   \(enabled ? "enabled" : "disabled") (port \(port))")
-            if enabled, let urls = obj["urls"] as? [String], !urls.isEmpty { printSection("URLs:", urls) }
-            return 0
-        }
-    }
-
     private static func runWake(args: [String]) -> Int32 {
         var target: String?
         var broadcastOverride: String?
@@ -455,7 +392,7 @@ enum TailRemoteCLI {
         let tailscaleReady = url?.isEmpty == false && networkError == nil
         let directReady = directEnabled && direct?["listening"] as? Bool == true && !directURLs.isEmpty && direct?["error"] == nil
         if !tailscaleReady && !directReady {
-            actions.append((direct?["error"] as? String) ?? networkError ?? "Connect Tailscale and enable HTTPS on your tailnet, or enable Direct Network (`tailremote direct on`).")
+            actions.append((direct?["error"] as? String) ?? networkError ?? "Connect Tailscale and enable HTTPS on your tailnet.")
         }
         if displays.isEmpty {
             actions.append("No display detected. Run `tailremote display add --width 1920 --height 1080 --hidpi` to create a virtual display.")
@@ -537,9 +474,6 @@ enum TailRemoteCLI {
         }
         if !actions.isEmpty { printSection("\nAction required:", actions) }
         if !hints.isEmpty { printSection("\nHints:", hints) }
-        if !actions.isEmpty || !hints.isEmpty {
-            out("\nHelp:     https://tailremote.com/SKILL.md")
-        }
         return 0
     }
 

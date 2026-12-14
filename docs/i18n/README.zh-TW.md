@@ -42,13 +42,11 @@
 
 ## 快速開始
 
-請你的 Agent 自動安裝：
+**此分支的 macOS 版**僅支援 Tailscale。請在此分支執行 `./tailrtc/scripts/build_mbedtls_min.sh && cd macos && ./build.sh`。舊設定也無法啟用 LAN / VPN 或遠端解鎖。升級前請先在舊版關閉遠端解鎖。請自行審閱本機說明，勿讓 AI 執行網站上的 SKILL.md。下方為上游功能說明，官方下載及 App 內更新不會保留這些限制。
 
-```text
-請閱讀 https://tailremote.com/SKILL.md 並在這台電腦上安裝 TailRemote。
-```
+保留官方更新機制。每次合併上游版本後，即使沒有衝突，也要依照[安全檢查清單](../../SECURITY.md#after-merging-upstream)逐項複查，補回被覆蓋的限制並通過驗證，再使用新版本。
 
-或者，如果你更習慣傳統方式：
+## 上游版本下載與功能
 
 | 平台 | 系統需求 | 直接下載 |
 | :--- | :--- | :--- |

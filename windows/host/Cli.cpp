@@ -397,7 +397,7 @@ int emitStatus(const JsonDoc& statusDoc, bool includePeers) {
         }
     }
     if (!actions.empty() || !hints.empty()) {
-        std::fputs("\nHelp:     https://tailremote.com/SKILL.md\n", stdout);
+        std::fputs("\nHelp:     https://tailremote.com/docs\n", stdout);
     }
     std::fflush(stdout);
     return 0;
@@ -423,7 +423,7 @@ void printHelp() {
         "  tailremote wake <peer|mac>         Send Wake-on-LAN packet to an offline peer or MAC\n"
         "  tailremote --help                  Show this help message\n"
         "\n"
-        "Troubleshooting & agent guide: https://tailremote.com/SKILL.md\n",
+        "Troubleshooting & agent guide: https://tailremote.com/docs\n",
         stdout);
     std::fflush(stdout);
 }

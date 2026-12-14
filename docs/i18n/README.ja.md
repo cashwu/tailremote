@@ -42,13 +42,7 @@
 
 ## クイックスタート
 
-Agent にインストールを任せる：
-
-```text
-https://tailremote.com/SKILL.md を読んで、このマシンに TailRemote をインストールしてください。
-```
-
-従来の手順で手動インストールする場合：
+**macOS fork:** Build from this checkout with `./tailrtc/scripts/build_mbedtls_min.sh && cd macos && ./build.sh`. Only Tailscale is supported. LAN / VPN and Remote Unlock are disabled, even with old settings. Disable any existing Remote Unlock helper before upgrading. Review local instructions manually. Do not run a remote SKILL.md. Upstream downloads and in-app updates do not preserve these changes.
 
 | プラットフォーム | 要件 | 直接ダウンロード |
 | :--- | :--- | :--- |

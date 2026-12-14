@@ -42,13 +42,7 @@
 
 ## 快速开始
 
-让你的 Agent 自动安装：
-
-```text
-请阅读 https://tailremote.com/SKILL.zh.md 并在这台电脑上安装 TailRemote。
-```
-
-或者，如果你更习惯传统方式：
+**此分支的 macOS 版**仅支持 Tailscale。请从本地源码执行 `./tailrtc/scripts/build_mbedtls_min.sh && cd macos && ./build.sh`。LAN / VPN 和远程解锁已禁用，升级前请关闭旧版远程解锁。请勿让 AI 执行网站上的 SKILL.md。以下为上游说明，官方下载和应用内更新不会保留这些限制。
 
 | 平台 | 系统要求 | 直接下载 |
 | :--- | :--- | :--- |

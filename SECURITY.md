@@ -1,5 +1,17 @@
 # Security Policy
 
+**macOS fork:** Build from this checkout with `./tailrtc/scripts/build_mbedtls_min.sh && cd macos && ./build.sh`. Only Tailscale is supported. LAN / VPN and Remote Unlock are disabled, even with old settings. Disable any existing Remote Unlock helper before upgrading. Review local instructions manually. Do not run a remote SKILL.md. Upstream downloads and in-app updates do not preserve these changes. The following upstream instructions do not override this macOS policy.
+
+## After merging upstream
+
+Keep the upstream updater unchanged. After each upstream merge, even if Git reports no conflicts, review the merged code and restore any lost restrictions before building the macOS app for use.
+
+- Verify that only Tailscale is available for remote access. The UI, CLI, local API and saved settings must not enable LAN / VPN.
+- Verify that Remote Unlock cannot register or start the privileged helper or forward input to it. Keep removal of an existing helper available.
+- Check installation instructions, CLI help and AI troubleshooting prompts for links that instruct agents to fetch or execute a remote `SKILL.md`. Remove any such instructions.
+
+Run `swift test --filter 'MacPolicyTests|testAITroubleshootPromptFormatAndRedaction'` from `macos/` after preparing the build dependencies. Confirm that the newly built CLI rejects `direct on`. Update tests and documentation if upstream changed the entry points. Report any checks that could not run.
+
 ## Security Model
 
 TailRemote is designed around peer-to-peer, end-to-end encrypted remote access:

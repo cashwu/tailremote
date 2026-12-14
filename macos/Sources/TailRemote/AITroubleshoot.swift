@@ -2,7 +2,6 @@ import AppKit
 import Foundation
 
 enum AITroubleshoot {
-    static let skillURL = "https://tailremote.com/SKILL.md"
 
     static func redact(_ text: String) -> String {
         guard let regex = try? NSRegularExpression(
@@ -42,7 +41,7 @@ enum AITroubleshoot {
         let cleanStatus = redact(status)
         if isZh {
             return """
-            参考 \(skillURL) 排查以下问题：
+            请排查以下问题：
             平台: \(platform)
             版本: \(version)
             场景: \(cleanContext)
@@ -51,7 +50,7 @@ enum AITroubleshoot {
             """
         }
         return """
-        Troubleshoot this issue using \(skillURL):
+        Troubleshoot this issue:
         Platform: \(platform)
         Version: \(version)
         Context: \(cleanContext)

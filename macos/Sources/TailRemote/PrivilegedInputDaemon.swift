@@ -20,14 +20,8 @@ enum PrivilegedDaemonService {
     }
 
     static func setEnabled(_ enabled: Bool) throws {
-        if enabled {
-            try service.register()
-            if service.status == .requiresApproval {
-                SMAppService.openSystemSettingsLoginItems()
-            }
-        } else {
-            try service.unregister()
-        }
+        guard !enabled else { throw PlatformError("Remote Unlock is disabled in this macOS build.", status: 403) }
+        try service.unregister()
     }
 }
 

@@ -100,7 +100,8 @@ final class HubViewController: NSViewController {
         rootView.addSubview(titlebarContainer)
 
         tailscaleTabBtn = ShareTabButton(title: "Tailscale") { [weak self] in self?.model.shareTab = .tailscale }
-        directTabBtn = ShareTabButton(title: "LAN / VPN") { [weak self] in self?.model.shareTab = .direct }
+        directTabBtn = ShareTabButton(title: "LAN / VPN") {}
+        directTabBtn.control.isHidden = true
         titlebarTabsContainer.layer?.cornerRadius = 8
         titlebarTabsContainer.layer?.cornerCurve = .continuous
         let tabsStack = HubTheme.makeStack([tailscaleTabBtn.control, directTabBtn.control], orientation: .horizontal, alignment: .centerY, spacing: 2)
@@ -348,6 +349,7 @@ final class HubViewController: NSViewController {
             .foregroundColor: NSColor.secondaryLabelColor
         ]
         remoteUnlockCheckbox.attributedTitle = NSAttributedString(string: lang.t("footer.remoteUnlock"), attributes: checkboxAttrs)
+        remoteUnlockCheckbox.isHidden = !state.lockScreenAccess
         remoteUnlockCheckbox.state = state.lockScreenAccess ? .on : .off
         remoteUnlockCheckbox.toolTip = lang.t("footer.remoteUnlockHelp")
 

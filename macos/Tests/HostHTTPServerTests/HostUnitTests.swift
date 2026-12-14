@@ -3,6 +3,28 @@ import Foundation
 import XCTest
 @testable import TailRemote
 
+final class MacPolicyTests: XCTestCase {
+    @MainActor
+    func testDisabledFeatures() async {
+        let host = HostController()
+        XCTAssertFalse(host.directConfig.enabled)
+        do {
+            _ = try await host.updateDirect(enabled: true)
+            XCTFail("LAN should be disabled")
+        } catch {
+            XCTAssertEqual((error as? PlatformError)?.status, 403)
+        }
+        XCTAssertFalse(host.directConfig.enabled)
+        let request = HostRequest(
+            method: "POST", path: "/api/direct", body: Data(#"{"enabled":true}"#.utf8),
+            local: true, direct: false, directToken: nil, clientIP: nil, hostHeader: "127.0.0.1"
+        )
+        let response = await host.handle(request)
+        XCTAssertEqual(response.status, 403)
+        XCTAssertThrowsError(try PrivilegedDaemonService.setEnabled(true))
+    }
+}
+
 // MARK: - BinaryInputTests
 
 final class BinaryInputTests: XCTestCase {
@@ -792,7 +814,7 @@ final class TSAccessTests: XCTestCase {
             platform: "macOS 15.4.0 (arm64)",
             version: "1.2.3"
         )
-        XCTAssertTrue(zhPrompt.hasPrefix("参考 https://tailremote.com/SKILL.md 排查以下问题："))
+        XCTAssertTrue(zhPrompt.hasPrefix("请排查以下问题："))
         XCTAssertTrue(zhPrompt.contains("平台: macOS 15.4.0 (arm64)"))
         XCTAssertTrue(zhPrompt.contains("版本: 1.2.3"))
         XCTAssertTrue(zhPrompt.contains("token=<redacted>&foo=bar"))
@@ -808,7 +830,7 @@ final class TSAccessTests: XCTestCase {
             platform: "macOS 15.4.0 (arm64)",
             version: "1.2.3"
         )
-        XCTAssertTrue(enPrompt.hasPrefix("Troubleshoot this issue using https://tailremote.com/SKILL.md:"))
+        XCTAssertTrue(enPrompt.hasPrefix("Troubleshoot this issue:"))
         XCTAssertTrue(enPrompt.contains("Platform: macOS 15.4.0 (arm64)"))
         XCTAssertTrue(enPrompt.contains("Version: 1.2.3"))
         XCTAssertTrue(enPrompt.contains("Error: exit code 127"))

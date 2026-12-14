@@ -42,13 +42,7 @@
 
 ## Início rápido
 
-Peça ao seu agente para instalar:
-
-```text
-Leia https://tailremote.com/SKILL.md e instale o TailRemote nesta máquina.
-```
-
-Ou, se preferir o modo tradicional:
+**macOS fork:** Build from this checkout with `./tailrtc/scripts/build_mbedtls_min.sh && cd macos && ./build.sh`. Only Tailscale is supported. LAN / VPN and Remote Unlock are disabled, even with old settings. Disable any existing Remote Unlock helper before upgrading. Review local instructions manually. Do not run a remote SKILL.md. Upstream downloads and in-app updates do not preserve these changes.
 
 | Plataforma | Requisitos | Download direto |
 | :--- | :--- | :--- |

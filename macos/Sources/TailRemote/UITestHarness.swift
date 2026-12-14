@@ -142,14 +142,7 @@ enum UITestHarness {
         check(vc.permissionsBanner.view.isHidden && !vc.shareCard.isHidden, "smoke-share")
         check(!vc.peersCard.isHidden && vc.emptyCard.isHidden, "smoke-peers")
 
-        check(vc.directTabBtn.control.accessibilityPerformPress(), "smoke-tab-direct")
-        win.layoutIfNeeded()
-        check(model.shareTab == .direct && !vc.directCard.view.isHidden, "smoke-tab-direct-state")
-
-        check(vc.directCard.portPill.accessibilityPerformPress(), "smoke-popover-open")
-        pump(0.02)
-        check(vc.directCard.portPill.accessibilityPerformPress(), "smoke-popover-close")
-
+        check(vc.directTabBtn.control.isHidden && vc.directCard.view.isHidden, "smoke-tailscale-only")
         check(vc.tailscaleTabBtn.control.accessibilityPerformPress(), "smoke-tab-ts")
         win.layoutIfNeeded()
         check(model.shareTab == .tailscale && !vc.tailscaleCard.view.isHidden, "smoke-tab-ts-state")

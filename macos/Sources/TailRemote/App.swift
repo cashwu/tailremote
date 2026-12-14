@@ -8,7 +8,7 @@ import ServiceManagement
 enum TailRemoteApp {
     static func main() {
         if CommandLine.arguments.contains("--daemon") {
-            PrivilegedInputDaemon.run()
+            return
         }
         if TailRemoteCLI.shouldHandle(CommandLine.arguments) {
             TailRemoteCLI.run(CommandLine.arguments)
@@ -94,10 +94,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
             }
         )
-        host.onDirectConfigChanged = { [server] config in
-            guard let server else { return }
-            try await server.configureDirect(config)
-        }
         Task {
             do { try await server.run() }
             catch {
@@ -123,14 +119,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Task {
             do {
                 try await server.waitUntilListening()
-                if host.directConfig.enabled {
-                    do {
-                        _ = try await host.updateDirect(enabled: true)
-                        mainWindow?.model.refreshLocal()
-                    } catch {
-                        NSLog("TailRemote Direct Network: %@", error.localizedDescription)
-                    }
-                }
                 Task {
                     do { try await host.displays.restoreVirtual() }
                     catch { host.displayError = error.localizedDescription }
