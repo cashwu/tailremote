@@ -1,5 +1,4 @@
 import AppKit
-import Carbon
 import Network
 import ServiceManagement
 
@@ -7,7 +6,7 @@ import ServiceManagement
 @MainActor
 enum TailRemoteApp {
     static func main() {
-        if CommandLine.arguments.contains("--daemon") {
+        if CommandLine.arguments.contains("--daemon"), CommandLine.arguments.dropFirst().first != "stop" {
             return
         }
         if TailRemoteCLI.shouldHandle(CommandLine.arguments) {
@@ -41,13 +40,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         #if !TAILREMOTE_RELEASE_APP || TAILREMOTE_UI_TEST
-        let uiTestMode = UITestHarness.isEnabled(CommandLine.arguments)
+            let uiTestMode = UITestHarness.isEnabled(CommandLine.arguments)
         #else
-        let uiTestMode = false
+            let uiTestMode = false
         #endif
-        let headlessLaunch = CommandLine.arguments.contains("--headless")
-        let loginLaunch = headlessLaunch || NSAppleEventManager.shared().currentAppleEvent?
-            .paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == AEKeyword(keyAELaunchedAsLogInItem)
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.image = Self.makeStatusBarIcon()
         statusItem.button?.toolTip = "TailRemote"
@@ -95,33 +91,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         )
         Task {
-            do { try await server.run() }
-            catch {
+            do { try await server.run() } catch {
                 startupError = error.localizedDescription
                 NSLog("TailRemote HTTP: %@", error.localizedDescription)
             }
         }
-        if !loginLaunch { showMainWindow(refreshPeers: false) }
         #if !TAILREMOTE_RELEASE_APP || TAILREMOTE_UI_TEST
-        if uiTestMode {
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                do { try await self.server.waitUntilListening() }
-                catch {
-                    fputs("[ui-test] server failed\n", stderr)
-                    exit(1)
+            if uiTestMode {
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    do { try await self.server.waitUntilListening() } catch {
+                        fputs("[ui-test] server failed\n", stderr)
+                        exit(1)
+                    }
+                    UITestHarness.run(delegate: self, args: CommandLine.arguments)
                 }
-                UITestHarness.run(delegate: self, args: CommandLine.arguments)
+                return
             }
-            return
-        }
         #endif
         Task {
             do {
                 try await server.waitUntilListening()
                 Task {
-                    do { try await host.displays.restoreVirtual() }
-                    catch { host.displayError = error.localizedDescription }
+                    do { try await host.displays.restoreVirtual() } catch {
+                        host.displayError = error.localizedDescription
+                    }
                     mainWindow?.model.refreshLocal()
                 }
                 startTailnetObservers()
@@ -195,7 +189,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func syncTailnetStatus(logErrors: Bool = false) async {
         #if !TAILREMOTE_RELEASE_APP || TAILREMOTE_UI_TEST
-        if UITestHarness.isEnabled(CommandLine.arguments) { return }
+            if UITestHarness.isEnabled(CommandLine.arguments) { return }
         #endif
         if logErrors { logTailnetErrors = true }
         await tailnetRecovery.performSync()
@@ -235,12 +229,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return peers.map { peer in
             let incoming = host.media.isControlled(by: peer.id)
             let title: String
-            if incoming { title = AppLanguage.t("menu.controlling", ["name": peer.name]) }
-            else if peer.available { title = peer.name }
-            else { title = AppLanguage.t("menu.unavailable", ["name": peer.name]) }
-            let item = NSMenuItem(title: title,
-                                  action: peer.available ? #selector(openDesktop(_:)) : nil,
-                                  keyEquivalent: "")
+            if incoming {
+                title = AppLanguage.t("menu.controlling", ["name": peer.name])
+            } else if peer.available {
+                title = peer.name
+            } else {
+                title = AppLanguage.t("menu.unavailable", ["name": peer.name])
+            }
+            let item = NSMenuItem(
+                title: title,
+                action: peer.available ? #selector(openDesktop(_:)) : nil,
+                keyEquivalent: "")
             item.target = self
             item.representedObject = peer.id
             item.tag = Self.peerItemTag
@@ -274,26 +273,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        let title = startupError ?? (host.access == nil
-            ? AppLanguage.t("menu.local")
-            : AppLanguage.t("menu.connected", ["count": "\(host.media.sessionCount)"]))
+        let title =
+            startupError
+            ?? (host.access == nil
+                ? AppLanguage.t("menu.local")
+                : AppLanguage.t("menu.connected", ["count": "\(host.media.sessionCount)"]))
         menu.addItem(withTitle: title, action: nil, keyEquivalent: "")
         menu.addItem(.separator())
         for item in makePeerItems() {
             menu.addItem(item)
         }
         menu.addItem(.separator())
-        menu.addItem(withTitle: AppLanguage.t("menu.open"), action: #selector(openMainWindow), keyEquivalent: ",").target = self
-        let clipboard = menu.addItem(withTitle: AppLanguage.t("menu.autoClipboard"),
-                                     action: #selector(toggleClipboardSync), keyEquivalent: "")
+        menu.addItem(withTitle: AppLanguage.t("menu.open"), action: #selector(openMainWindow), keyEquivalent: ",")
+            .target = self
+        let clipboard = menu.addItem(
+            withTitle: AppLanguage.t("menu.autoClipboard"),
+            action: #selector(toggleClipboardSync), keyEquivalent: "")
         clipboard.target = self
         clipboard.state = host.transfer.isWatchingClipboard ? .on : .off
         if host.media.sessionCount == 0 { clipboard.action = nil }
         if host.networkError != nil {
-            menu.addItem(withTitle: AppLanguage.t("menu.connectTailscale"), action: #selector(connectAgain), keyEquivalent: "").target = self
+            menu.addItem(
+                withTitle: AppLanguage.t("menu.connectTailscale"), action: #selector(connectAgain), keyEquivalent: ""
+            ).target = self
         }
         menu.addItem(.separator())
-        menu.addItem(withTitle: AppLanguage.t("menu.quit"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let quit = menu.addItem(
+            withTitle: AppLanguage.t("menu.quit"), action: #selector(confirmQuit), keyEquivalent: "")
+        quit.target = self
     }
 
     func menuWillOpen(_ menu: NSMenu) {
@@ -327,7 +334,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     nonisolated static let preferredChromeBundleIDs: [String] = [
         "com.google.Chrome",
         "com.google.Chrome.beta",
-        "com.google.Chrome.canary"
+        "com.google.Chrome.canary",
     ]
 
     nonisolated static let chromiumAppModeBundleIDs: [String] = [
@@ -335,7 +342,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         "com.google.Chrome.beta",
         "com.google.Chrome.canary",
         "com.microsoft.edgemac",
-        "com.brave.Browser"
+        "com.brave.Browser",
     ]
 
     nonisolated static func resolveViewerAppModeTarget(
@@ -346,7 +353,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     ) -> (appURL: URL, bundleID: String)? {
         let defaultTarget: (appURL: URL, bundleID: String)? = {
             guard let appURL = defaultAppURL(url),
-                  let bundleID = bundleIDForAppURL(appURL) else { return nil }
+                let bundleID = bundleIDForAppURL(appURL)
+            else { return nil }
             return (appURL, bundleID)
         }()
 
@@ -357,8 +365,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // 2. Otherwise prioritize Google Chrome (stable, then beta/canary) when installed.
         for candidateID in preferredChromeBundleIDs {
             if let chromeURL = appURLForBundleID(candidateID),
-               let resolvedID = bundleIDForAppURL(chromeURL),
-               chromiumAppModeBundleIDs.contains(resolvedID) {
+                let resolvedID = bundleIDForAppURL(chromeURL),
+                chromiumAppModeBundleIDs.contains(resolvedID)
+            {
                 return (chromeURL, resolvedID)
             }
         }
@@ -372,7 +381,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private static let windowMenuTitles = [
         "Window", "窗口", "視窗", "ウィンドウ", "윈도우",
         "Fenster", "Fenêtre", "Ventana", "Finestra", "Janela",
-        "Окно", "Okno", "Venster", "Fönster", "Vindue", "Ikkuna", "Pencere"
+        "Окно", "Okno", "Venster", "Fönster", "Vindue", "Ikkuna", "Pencere",
     ]
 
     private static func axString(_ el: AXUIElement, _ attr: String) -> String? {
@@ -393,23 +402,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return prefixes.contains { lower.hasPrefix($0) }
     }
 
-    private func focusViewerWindowViaWindowMenu(axApp: AXUIElement, app: NSRunningApplication, prefixes: [String]) -> Bool {
+    private func focusViewerWindowViaWindowMenu(axApp: AXUIElement, app: NSRunningApplication, prefixes: [String])
+        -> Bool
+    {
         var menuBarRef: CFTypeRef?
         guard AXUIElementCopyAttributeValue(axApp, kAXMenuBarAttribute as CFString, &menuBarRef) == .success,
-              let menuBarRef,
-              let barItems = Self.axElements(menuBarRef as! AXUIElement, kAXChildrenAttribute),
-              !barItems.isEmpty else { return false }
+            let menuBarRef,
+            let barItems = Self.axElements(menuBarRef as! AXUIElement, kAXChildrenAttribute),
+            !barItems.isEmpty
+        else { return false }
 
-        let windowBarItem = barItems.first { item in
-            Self.axString(item, kAXTitleAttribute).map { Self.windowMenuTitles.contains($0) } ?? false
-        } ?? (barItems.count >= 2 ? barItems[barItems.count - 2] : nil)
+        let windowBarItem =
+            barItems.first { item in
+                Self.axString(item, kAXTitleAttribute).map { Self.windowMenuTitles.contains($0) } ?? false
+            } ?? (barItems.count >= 2 ? barItems[barItems.count - 2] : nil)
         guard let windowBarItem,
-              let windowMenu = Self.axElements(windowBarItem, kAXChildrenAttribute)?.first,
-              let menuItems = Self.axElements(windowMenu, kAXChildrenAttribute) else { return false }
+            let windowMenu = Self.axElements(windowBarItem, kAXChildrenAttribute)?.first,
+            let menuItems = Self.axElements(windowMenu, kAXChildrenAttribute)
+        else { return false }
 
         for item in menuItems {
             guard let title = Self.axString(item, kAXTitleAttribute),
-                  Self.matchesViewerTitle(title, prefixes: prefixes) else { continue }
+                Self.matchesViewerTitle(title, prefixes: prefixes)
+            else { continue }
             if let children = Self.axElements(item, kAXChildrenAttribute), !children.isEmpty { continue }
             if AXUIElementPerformAction(item, kAXPressAction as CFString) == .success {
                 app.activate(options: [.activateIgnoringOtherApps])
@@ -433,10 +448,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if let windows = Self.axElements(axApp, kAXWindowsAttribute) {
                 for window in windows {
                     guard let title = Self.axString(window, kAXTitleAttribute),
-                          Self.matchesViewerTitle(title, prefixes: prefixes) else { continue }
+                        Self.matchesViewerTitle(title, prefixes: prefixes)
+                    else { continue }
                     var minRef: CFTypeRef?
                     if AXUIElementCopyAttributeValue(window, kAXMinimizedAttribute as CFString, &minRef) == .success,
-                       (minRef as? Bool) == true {
+                        (minRef as? Bool) == true
+                    {
                         _ = AXUIElementSetAttributeValue(window, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
                     }
                     _ = AXUIElementPerformAction(window, kAXRaiseAction as CFString)
@@ -462,7 +479,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return (true, true)
         }
         if let target = Self.resolveViewerAppModeTarget(for: url),
-           let bundle = Bundle(url: target.appURL) {
+            let bundle = Bundle(url: target.appURL)
+        {
             // Launch Chromium's executable directly when running; otherwise open via LaunchServices.
             let isRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: target.bundleID).isEmpty
             if isRunning, let executable = bundle.executableURL {
@@ -493,7 +511,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         do {
             let nodes = try await TSAccess.peers()
             guard let node = nodes.first(where: { $0.ID == id && $0.Online }),
-                  let url = node.url else { throw CocoaError(.fileNoSuchFile) }
+                let url = node.url
+            else { throw CocoaError(.fileNoSuchFile) }
             let peerName = peers.first { $0.id == id }?.name ?? fallbackTitle
             let result = await openViewerURL(url, peerName: peerName)
             if result.opened {
@@ -512,9 +531,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 summary: AppLanguage.t("alert.checkTailscale"),
                 context: "Open remote desktop (\(fallbackTitle))",
                 rawError: error.localizedDescription,
-                status: "peer=\(fallbackTitle), tailscaleConnected=\(host.access != nil), networkError=\(host.networkError ?? "none")"
+                status:
+                    "peer=\(fallbackTitle), tailscaleConnected=\(host.access != nil), networkError=\(host.networkError ?? "none")"
             )
         }
+    }
+
+    @objc private func confirmQuit() {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = AppLanguage.t("alert.quitTitle")
+        alert.informativeText = AppLanguage.t("alert.quitMessage")
+        alert.addButton(withTitle: AppLanguage.t("alert.cancel")).keyEquivalent = "\r"
+        alert.addButton(withTitle: AppLanguage.t("menu.quit")).keyEquivalent = ""
+        NonModalAlert.present(
+            alert, tag: "quit-confirm", cancelOnEscape: true,
+            onResponse: { response in
+                if response == .alertSecondButtonReturn { NSApp.terminate(nil) }
+            })
     }
 
     @objc func openMainWindow() {
@@ -572,23 +606,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let bezel = CGMutablePath()
             bezel.move(to: CGPoint(x: 326, y: 277))
             bezel.addLine(to: CGPoint(x: 698, y: 277))
-            bezel.addCurve(to: CGPoint(x: 802, y: 380), control1: CGPoint(x: 766, y: 277), control2: CGPoint(x: 802, y: 312))
+            bezel.addCurve(
+                to: CGPoint(x: 802, y: 380), control1: CGPoint(x: 766, y: 277), control2: CGPoint(x: 802, y: 312))
             bezel.addLine(to: CGPoint(x: 802, y: 564.2))
-            bezel.addCurve(to: CGPoint(x: 777, y: 589.14), control1: CGPoint(x: 802, y: 582.8), control2: CGPoint(x: 792.2, y: 594.6))
-            bezel.addCurve(to: CGPoint(x: 754, y: 562.2), control1: CGPoint(x: 761.7, y: 583.65), control2: CGPoint(x: 754, y: 578.8))
+            bezel.addCurve(
+                to: CGPoint(x: 777, y: 589.14), control1: CGPoint(x: 802, y: 582.8),
+                control2: CGPoint(x: 792.2, y: 594.6))
+            bezel.addCurve(
+                to: CGPoint(x: 754, y: 562.2), control1: CGPoint(x: 761.7, y: 583.65),
+                control2: CGPoint(x: 754, y: 578.8))
             bezel.addLine(to: CGPoint(x: 754, y: 382))
-            bezel.addCurve(to: CGPoint(x: 697, y: 325), control1: CGPoint(x: 754, y: 347), control2: CGPoint(x: 733, y: 325))
+            bezel.addCurve(
+                to: CGPoint(x: 697, y: 325), control1: CGPoint(x: 754, y: 347), control2: CGPoint(x: 733, y: 325))
             bezel.addLine(to: CGPoint(x: 327, y: 325))
-            bezel.addCurve(to: CGPoint(x: 270, y: 382), control1: CGPoint(x: 291, y: 325), control2: CGPoint(x: 270, y: 347))
+            bezel.addCurve(
+                to: CGPoint(x: 270, y: 382), control1: CGPoint(x: 291, y: 325), control2: CGPoint(x: 270, y: 347))
             bezel.addLine(to: CGPoint(x: 270, y: 607))
-            bezel.addCurve(to: CGPoint(x: 327, y: 664), control1: CGPoint(x: 270, y: 642), control2: CGPoint(x: 291, y: 664))
+            bezel.addCurve(
+                to: CGPoint(x: 327, y: 664), control1: CGPoint(x: 270, y: 642), control2: CGPoint(x: 291, y: 664))
             bezel.addLine(to: CGPoint(x: 534.8, y: 664))
-            bezel.addCurve(to: CGPoint(x: 557.6, y: 687), control1: CGPoint(x: 547.5, y: 664), control2: CGPoint(x: 553.4, y: 671.9))
-            bezel.addCurve(to: CGPoint(x: 536.6, y: 712), control1: CGPoint(x: 561.7, y: 701.75), control2: CGPoint(x: 552.7, y: 712))
+            bezel.addCurve(
+                to: CGPoint(x: 557.6, y: 687), control1: CGPoint(x: 547.5, y: 664),
+                control2: CGPoint(x: 553.4, y: 671.9))
+            bezel.addCurve(
+                to: CGPoint(x: 536.6, y: 712), control1: CGPoint(x: 561.7, y: 701.75),
+                control2: CGPoint(x: 552.7, y: 712))
             bezel.addLine(to: CGPoint(x: 326, y: 712))
-            bezel.addCurve(to: CGPoint(x: 222, y: 607), control1: CGPoint(x: 255, y: 712), control2: CGPoint(x: 222, y: 678))
+            bezel.addCurve(
+                to: CGPoint(x: 222, y: 607), control1: CGPoint(x: 255, y: 712), control2: CGPoint(x: 222, y: 678))
             bezel.addLine(to: CGPoint(x: 222, y: 382))
-            bezel.addCurve(to: CGPoint(x: 326, y: 277), control1: CGPoint(x: 222, y: 312), control2: CGPoint(x: 256, y: 277))
+            bezel.addCurve(
+                to: CGPoint(x: 326, y: 277), control1: CGPoint(x: 222, y: 312), control2: CGPoint(x: 256, y: 277))
             bezel.closeSubpath()
             ctx.addPath(bezel)
             ctx.fillPath()
@@ -619,16 +667,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             ctx.translateBy(x: 10, y: 9)
             let pointer = CGMutablePath()
             pointer.move(to: CGPoint(x: 566, y: 580))
-            pointer.addCurve(to: CGPoint(x: 588, y: 559), control1: CGPoint(x: 559, y: 559), control2: CGPoint(x: 569, y: 552))
+            pointer.addCurve(
+                to: CGPoint(x: 588, y: 559), control1: CGPoint(x: 559, y: 559), control2: CGPoint(x: 569, y: 552))
             pointer.addLine(to: CGPoint(x: 772, y: 625))
-            pointer.addCurve(to: CGPoint(x: 772, y: 656), control1: CGPoint(x: 793, y: 632), control2: CGPoint(x: 789, y: 652))
+            pointer.addCurve(
+                to: CGPoint(x: 772, y: 656), control1: CGPoint(x: 793, y: 632), control2: CGPoint(x: 789, y: 652))
             pointer.addLine(to: CGPoint(x: 723, y: 669))
             pointer.addLine(to: CGPoint(x: 766, y: 718))
-            pointer.addCurve(to: CGPoint(x: 762, y: 766), control1: CGPoint(x: 781, y: 735), control2: CGPoint(x: 779, y: 753))
-            pointer.addCurve(to: CGPoint(x: 715, y: 763), control1: CGPoint(x: 747, y: 778), control2: CGPoint(x: 726, y: 776))
+            pointer.addCurve(
+                to: CGPoint(x: 762, y: 766), control1: CGPoint(x: 781, y: 735), control2: CGPoint(x: 779, y: 753))
+            pointer.addCurve(
+                to: CGPoint(x: 715, y: 763), control1: CGPoint(x: 747, y: 778), control2: CGPoint(x: 726, y: 776))
             pointer.addLine(to: CGPoint(x: 666, y: 706))
             pointer.addLine(to: CGPoint(x: 642, y: 747))
-            pointer.addCurve(to: CGPoint(x: 612, y: 745), control1: CGPoint(x: 633, y: 763), control2: CGPoint(x: 617, y: 761))
+            pointer.addCurve(
+                to: CGPoint(x: 612, y: 745), control1: CGPoint(x: 633, y: 763), control2: CGPoint(x: 617, y: 761))
             pointer.closeSubpath()
             ctx.addPath(pointer)
             ctx.fillPath()

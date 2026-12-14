@@ -15,6 +15,11 @@ for arg in "$@"; do
             ;;
     esac
 done
+# A legacy CLI can target the installed host even from a separate test bundle.
+if [[ "$ui_test" == "1" ]] && grep -Eq '\.(forceTerminate|terminate)[[:space:]]*\(' Sources/TailRemote/CLI.swift; then
+    echo "Refusing to build stop tests with process termination in CLI.swift" >&2
+    exit 1
+fi
 sdk_version=$(xcrun --show-sdk-version)
 arch=${ARCH:-$(uname -m)}
 build_flags=(
@@ -74,6 +79,9 @@ app="$PWD/.build/TailRemote.app"
 rm -rf "$app/Contents/Frameworks"
 mkdir -p "$app/Contents/"{MacOS,Resources,Library/LaunchDaemons}
 cp Packaging/Info.plist "$app/Contents/Info.plist"
+if [[ "$ui_test" == "1" ]]; then
+    plutil -replace CFBundleIdentifier -string com.reddawn.tailremote.uitest "$app/Contents/Info.plist"
+fi
 rm -f "$app/Contents/Resources/Assets.car"
 cp Packaging/TailRemote.icns "$app/Contents/Resources/"
 cp Packaging/com.reddawn.tailremote.daemon.plist "$app/Contents/Library/LaunchDaemons/"

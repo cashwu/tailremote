@@ -8,6 +8,7 @@ final class NonModalAlert: NSObject {
     private let tag: String?
     private let onButton: ((NSApplication.ModalResponse, NSButton) -> Bool)?
     private let onResponse: (NSApplication.ModalResponse) -> Void
+    private var escapeMonitor: Any?
     private var completed = false
 
     private init(
@@ -39,19 +40,22 @@ final class NonModalAlert: NSObject {
         let okButton = alert.addButton(withTitle: AppLanguage.t("update.ok"))
         okButton.keyEquivalent = "\r"
         alert.addButton(withTitle: AppLanguage.t("ai.copy"))
-        present(alert, tag: tag, onButton: { response, button in
-            guard response == .alertSecondButtonReturn else { return false }
-            AITroubleshoot.copyPrompt(context: context, error: rawError, status: status)
-            alert.informativeText = AppLanguage.t("ai.copied")
-            button.title = AppLanguage.t("share.copied")
-            button.isEnabled = false
-            return true
-        })
+        present(
+            alert, tag: tag,
+            onButton: { response, button in
+                guard response == .alertSecondButtonReturn else { return false }
+                AITroubleshoot.copyPrompt(context: context, error: rawError, status: status)
+                alert.informativeText = AppLanguage.t("ai.copied")
+                button.title = AppLanguage.t("share.copied")
+                button.isEnabled = false
+                return true
+            })
     }
 
     static func present(
         _ alert: NSAlert,
         tag: String? = nil,
+        cancelOnEscape: Bool = false,
         onButton: ((NSApplication.ModalResponse, NSButton) -> Bool)? = nil,
         onResponse: @escaping (NSApplication.ModalResponse) -> Void = { _ in }
     ) {
@@ -80,6 +84,13 @@ final class NonModalAlert: NSObject {
             name: NSWindow.willCloseNotification,
             object: window
         )
+        if cancelOnEscape {
+            controller.escapeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak controller] event in
+                guard let controller, controller.alert.window.isKeyWindow, event.keyCode == 53 else { return event }
+                controller.finish(.cancel)
+                return nil
+            }
+        }
         window.level = .floating
         window.center()
         NSApp.activate(ignoringOtherApps: true)
@@ -102,6 +113,7 @@ final class NonModalAlert: NSObject {
     private func finish(_ response: NSApplication.ModalResponse) {
         guard !completed else { return }
         completed = true
+        if let escapeMonitor { NSEvent.removeMonitor(escapeMonitor) }
         NotificationCenter.default.removeObserver(self)
         alert.window.close()
         Self.active.removeAll { $0 === self }

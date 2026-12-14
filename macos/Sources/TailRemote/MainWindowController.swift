@@ -3,14 +3,34 @@ import QuartzCore
 
 @MainActor
 final class HubWindow: NSWindow {
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command {
+            switch event.charactersIgnoringModifiers?.lowercased() {
+            case "w", "m":
+                performClose(nil)
+                return true
+            case "q":
+                return true
+            default:
+                break
+            }
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
+    override func miniaturize(_ sender: Any?) {
+        performClose(sender)
+    }
+
     func repositionTrafficLights() {
         let buttons: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
         let xOffsets: [CGFloat] = [18, 38, 58]
         // Position traffic lights at y=24pt from the top edge.
         let targetCenterFromWindowTop: CGFloat = 24
         if let titlebarView = standardWindowButton(.closeButton)?.superview,
-           let container = titlebarView.superview,
-           container.frame.height < HubTheme.titlebarHeight {
+            let container = titlebarView.superview,
+            container.frame.height < HubTheme.titlebarHeight
+        {
             let delta = HubTheme.titlebarHeight - container.frame.height
             var cf = container.frame
             cf.size.height = HubTheme.titlebarHeight
@@ -25,7 +45,8 @@ final class HubWindow: NSWindow {
             var f = btn.frame
             let targetTop = targetCenterFromWindowTop - f.height * 0.5
             f.origin.x = x
-            f.origin.y = superview.isFlipped
+            f.origin.y =
+                superview.isFlipped
                 ? targetTop
                 : max(2, superview.bounds.height - targetTop - f.height)
             btn.setFrameOrigin(f.origin)
@@ -77,27 +98,36 @@ final class MainWindowController: NSObject {
             win.contentMaxSize = NSSize(width: HubTheme.windowWidth, height: HubTheme.maxManualHeight)
             win.center()
             let nc = NotificationCenter.default
-            nc.addObserver(self, selector: #selector(windowDidResize(_:)), name: NSWindow.didResizeNotification, object: win)
-            nc.addObserver(self, selector: #selector(windowDidEndLiveResize(_:)), name: NSWindow.didEndLiveResizeNotification, object: win)
-            nc.addObserver(self, selector: #selector(windowDidBecomeKey(_:)), name: NSWindow.didBecomeKeyNotification, object: win)
-            nc.addObserver(self, selector: #selector(windowWillStartLiveResize(_:)), name: NSWindow.willStartLiveResizeNotification, object: win)
-            nc.addObserver(self, selector: #selector(windowWillClose(_:)), name: NSWindow.willCloseNotification, object: win)
+            nc.addObserver(
+                self, selector: #selector(windowDidResize(_:)), name: NSWindow.didResizeNotification, object: win)
+            nc.addObserver(
+                self, selector: #selector(windowDidEndLiveResize(_:)), name: NSWindow.didEndLiveResizeNotification,
+                object: win)
+            nc.addObserver(
+                self, selector: #selector(windowDidBecomeKey(_:)), name: NSWindow.didBecomeKeyNotification, object: win)
+            nc.addObserver(
+                self, selector: #selector(windowWillStartLiveResize(_:)),
+                name: NSWindow.willStartLiveResizeNotification, object: win)
+            nc.addObserver(
+                self, selector: #selector(windowWillClose(_:)), name: NSWindow.willCloseNotification, object: win)
             win.repositionTrafficLights()
             window = win
             fitWindowHeight(to: controller.naturalContentHeight())
         }
         #if !TAILREMOTE_RELEASE_APP || TAILREMOTE_UI_TEST
-        let uiTestMode = UITestHarness.isEnabled(CommandLine.arguments)
+            let uiTestMode = UITestHarness.isEnabled(CommandLine.arguments)
         #else
-        let uiTestMode = false
+            let uiTestMode = false
         #endif
         if !uiTestMode { model.refreshLocal() }
         suppressNextBecomeKeyRefresh = !shouldRefresh
-        NSApp.setActivationPolicy(.regular)
         window?.makeKeyAndOrderFront(nil)
         window?.repositionTrafficLights()
         NSApp.activate(ignoringOtherApps: true)
-        if !uiTestMode { startPolling() }
+        startPolling(uiTestMode: uiTestMode)
+        #if !TAILREMOTE_RELEASE_APP || TAILREMOTE_UI_TEST
+            if uiTestMode { UITestHarness.trackPolling([pollTimer, peerTimer].compactMap { $0 }) }
+        #endif
         if shouldRefresh && !uiTestMode {
             Task { [weak self] in
                 await self?.model.refreshPeers()
@@ -115,7 +145,7 @@ final class MainWindowController: NSObject {
 
     @objc private func windowDidBecomeKey(_ notification: Notification) {
         #if !TAILREMOTE_RELEASE_APP || TAILREMOTE_UI_TEST
-        if UITestHarness.isEnabled(CommandLine.arguments) { return }
+            if UITestHarness.isEnabled(CommandLine.arguments) { return }
         #endif
         model.refreshLocal()
         if suppressNextBecomeKeyRefresh {
@@ -164,25 +194,17 @@ final class MainWindowController: NSObject {
         pollTimer = nil
         peerTimer?.invalidate()
         peerTimer = nil
-        let closingWindow = notification.object as? NSWindow ?? window
-        // Hide Dock icon again once closed so TailRemote stays quietly in the menu bar.
-        DispatchQueue.main.async {
-            let hasVisibleMainWindow = NSApp.windows.contains {
-                $0 !== closingWindow && $0.isVisible && $0.canBecomeMain && !($0 is NSPanel)
-            }
-            if !hasVisibleMainWindow {
-                NSApp.setActivationPolicy(.accessory)
-            }
-        }
     }
 
-    private func startPolling() {
+    private func startPolling(uiTestMode: Bool) {
         pollTimer?.invalidate()
         pollTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
+            guard !uiTestMode else { return }
             Task { @MainActor in self?.model.refreshLocal() }
         }
         peerTimer?.invalidate()
         peerTimer = Timer.scheduledTimer(withTimeInterval: 8.0, repeats: true) { [weak self] _ in
+            guard !uiTestMode else { return }
             Task { @MainActor in await self?.model.refreshPeers(background: true) }
         }
     }

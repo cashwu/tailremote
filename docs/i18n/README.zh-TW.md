@@ -12,14 +12,7 @@
 
 <sub>
 <a href="../../README.md">English</a> ·
-<a href="README.zh-CN.md">简体中文</a> ·
-<b>繁體中文</b> ·
-<a href="README.ja.md">日本語</a> ·
-<a href="README.ko.md">한국어</a> ·
-<a href="README.de.md">Deutsch</a> ·
-<a href="README.fr.md">Français</a> ·
-<a href="README.es.md">Español</a> ·
-<a href="README.pt.md">Português</a>
+<b>繁體中文</b>
 </sub>
 
 <br /><br />
@@ -121,8 +114,10 @@ tailremote start                                           # 背景啟動主機�
 tailremote status                                          # 查詢網址、顯示器、權限、連線與線上節點
 tailremote wake <peer|mac>                                 # 透過區域網路或 Tailnet 中繼喚醒休眠節點 (macOS / Windows)
 tailremote display add --width 1920 --height 1080 --hidpi  # 建立 2x HiDPI 虛擬顯示器 (macOS)
-tailremote stop                                            # 停止主機端 (Omarchy: systemctl --user stop tailremote-host.service)
+tailremote stop                                            # Windows: 停止主機端 (Omarchy: systemctl --user stop tailremote-host.service)
 ```
+
+在 macOS，`tailremote` 會常駐選單列，已執行時則開啟主視窗。關閉或最小化只會收起視窗，連線仍維持。請從選單列選「結束 TailRemote」並確認。`tailremote stop` 會回傳 1。無參數啟動後關閉終端機可能結束主機，長期常駐請用 Finder、登入項目或 `tailremote start`。
 
 <details>
 <summary><b>從原始碼建置與開發</b></summary>

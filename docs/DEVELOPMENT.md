@@ -18,6 +18,8 @@ This builds `TailRemote.app`, installs it to `~/Applications/TailRemote.app`, an
 
 Settings are persisted in `~/Library/Application Support/TailRemote/settings.json`.
 
+For local macOS GUI tests, run `./macos/build.sh --ui-test` followed by `python3 tests/macos/ui_smoke_fuzz.py` from the repository root in a logged-in desktop session. The test bundle uses `com.reddawn.tailremote.uitest` to isolate it from the installed app. Run `./macos/build.sh` again before using the normal release bundle.
+
 ### Windows
 Requires CMake 3.24+ and Visual Studio 2022 Build Tools. See [windows/README.md](../windows/README.md) for full Windows setup and build instructions:
 

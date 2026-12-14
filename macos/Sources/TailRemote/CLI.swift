@@ -5,7 +5,7 @@ import Foundation
 /// Invoked when the executable receives a known subcommand (e.g. `tailremote status`).
 enum TailRemoteCLI {
     private static let subcommands = [
-        "start", "stop", "url", "status", "update", "display", "direct", "wake", "help", "--help", "-h"
+        "start", "stop", "url", "status", "update", "display", "direct", "wake", "help", "--help", "-h",
     ]
 
     static func shouldHandle(_ args: [String]) -> Bool {
@@ -19,7 +19,8 @@ enum TailRemoteCLI {
 
     static func activateExistingIfRunning() {
         let myPID = ProcessInfo.processInfo.processIdentifier
-        let existing = NSRunningApplication
+        let existing =
+            NSRunningApplication
             .runningApplications(withBundleIdentifier: "com.reddawn.tailremote")
             .contains { $0.processIdentifier != myPID }
         guard existing else { return }
@@ -44,7 +45,7 @@ enum TailRemoteCLI {
         case "start":
             code = runStart(args: rest)
         case "stop":
-            code = runStop()
+            code = fail("Use the TailRemote menu bar icon and confirm Quit to stop the host.")
         case "url":
             code = runURL()
         case "status":
@@ -65,22 +66,23 @@ enum TailRemoteCLI {
     }
 
     private static func printHelp() {
-        out("""
-        TailRemote - Remote desktop over Tailscale
+        out(
+            """
+            TailRemote - Remote desktop over Tailscale
 
-        Usage:
-          tailremote                         Open the TailRemote desktop window
-          tailremote start [--headless]      Launch host in background and wait until ready
-          tailremote stop                    Stop the running TailRemote host
-          tailremote status                  Show host status, URL, displays, and online peers
-          tailremote url                     Print this device's HTTPS remote desktop URL
-          tailremote display add --width W --height H [--hidpi]
-                                             Create a virtual display
-          tailremote display remove          Remove the virtual display
-          tailremote wake <peer|mac>         Send Wake-on-LAN packet to an offline peer or MAC
-          tailremote --help                  Show this help message
+            Usage:
+              tailremote                         Start in the menu bar or reopen the running host window
+              tailremote start [--headless]      Launch host in background and wait until ready
+              tailremote stop                    Disabled on macOS. Quit from the menu bar.
+              tailremote status                  Show host status, URL, displays, and online peers
+              tailremote url                     Print this device's HTTPS remote desktop URL
+              tailremote display add --width W --height H [--hidpi]
+                                                 Create a virtual display
+              tailremote display remove          Remove the virtual display
+              tailremote wake <peer|mac>         Send Wake-on-LAN packet to an offline peer or MAC
+              tailremote --help                  Show this help message
 
-        """)
+            """)
     }
 
     // MARK: - Commands
@@ -120,17 +122,6 @@ enum TailRemoteCLI {
             return emitStatus(lastStatus, includePeers: false)
         }
         return fail("Timed out waiting for TailRemote host on 127.0.0.1:17581.")
-    }
-
-    private static func runStop() -> Int32 {
-        let running = NSRunningApplication.runningApplications(withBundleIdentifier: "com.reddawn.tailremote")
-        let myPID = ProcessInfo.processInfo.processIdentifier
-        var stopped = 0
-        for app in running where app.processIdentifier != myPID {
-            if app.terminate() { stopped += 1 }
-        }
-        out(stopped > 0 ? "Stopped TailRemote." : "TailRemote is not running.")
-        return 0
     }
 
     private static func runURL() -> Int32 {
@@ -208,7 +199,8 @@ enum TailRemoteCLI {
             let body: [String: Any] = ["width": width, "height": height, "hiDPI": hiDPI]
             let result = localRequest(method: "POST", path: "/api/displays", body: body)
             guard case .response(let code, let data) = result, code == 200, let data,
-                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            else {
                 if case .transportError(let msg) = result { return fail(msg) }
                 if case .response(_, let data) = result, let err = extractError(data) { return fail(err) }
                 return fail("Could not create virtual display.")
@@ -222,9 +214,10 @@ enum TailRemoteCLI {
 
         case "remove":
             guard let status = fetchStatus(),
-                  let displays = status["displays"] as? [[String: Any]],
-                  let virtual = displays.first(where: { ($0["isVirtual"] as? Bool) == true }),
-                  let id = virtual["id"] as? String else {
+                let displays = status["displays"] as? [[String: Any]],
+                let virtual = displays.first(where: { ($0["isVirtual"] as? Bool) == true }),
+                let id = virtual["id"] as? String
+            else {
                 return fail("No virtual display is active.")
             }
             let result = localRequest(method: "DELETE", path: "/api/displays/\(id)", body: nil)
@@ -287,7 +280,9 @@ enum TailRemoteCLI {
                     return fail(error.localizedDescription)
                 }
             }
-            return fail("No cached MAC address found for '\(target)'. Run `tailremote status` while the peer is online first, or pass a MAC address (XX:XX:XX:XX:XX:XX).")
+            return fail(
+                "No cached MAC address found for '\(target)'. Run `tailremote status` while the peer is online first, or pass a MAC address (XX:XX:XX:XX:XX:XX)."
+            )
         }
 
         let sem = DispatchSemaphore(value: 0)
@@ -341,18 +336,24 @@ enum TailRemoteCLI {
 
         var actions: [String] = []
         if !screenRecording {
-            actions.append("Enable Screen Recording for TailRemote in System Settings -> Privacy & Security -> Screen Recording.")
+            actions.append(
+                "Enable Screen Recording for TailRemote in System Settings -> Privacy & Security -> Screen Recording.")
         }
         if !accessibility {
-            actions.append("Enable Accessibility for TailRemote in System Settings -> Privacy & Security -> Accessibility.")
+            actions.append(
+                "Enable Accessibility for TailRemote in System Settings -> Privacy & Security -> Accessibility.")
         }
         let tailscaleReady = url?.isEmpty == false && networkError == nil
-        let directReady = directEnabled && direct?["listening"] as? Bool == true && !directURLs.isEmpty && direct?["error"] == nil
+        let directReady =
+            directEnabled && direct?["listening"] as? Bool == true && !directURLs.isEmpty && direct?["error"] == nil
         if !tailscaleReady && !directReady {
-            actions.append((direct?["error"] as? String) ?? networkError ?? "Connect Tailscale and enable HTTPS on your tailnet.")
+            actions.append(
+                (direct?["error"] as? String) ?? networkError ?? "Connect Tailscale and enable HTTPS on your tailnet.")
         }
         if displays.isEmpty {
-            actions.append("No display detected. Run `tailremote display add --width 1920 --height 1080 --hidpi` to create a virtual display.")
+            actions.append(
+                "No display detected. Run `tailremote display add --width 1920 --height 1080 --hidpi` to create a virtual display."
+            )
         }
 
         let ready = actions.isEmpty
@@ -368,7 +369,9 @@ enum TailRemoteCLI {
             if !relayedRegions.isEmpty {
                 let label = relayedRegions.compactMap { $0.isEmpty ? nil : $0 }.joined(separator: ", ")
                 let derp = label.isEmpty ? "DERP" : "DERP (\(label))"
-                hints.append("Active session is relayed via \(derp). Run `tailscale netcheck` and check proxy bypass (Tailscale app, 100.64.0.0/10, fd7a:115c:a1e0::/48), IPv6, or router UPnP/NAT-PMP.")
+                hints.append(
+                    "Active session is relayed via \(derp). Run `tailscale netcheck` and check proxy bypass (Tailscale app, 100.64.0.0/10, fd7a:115c:a1e0::/48), IPv6, or router UPnP/NAT-PMP."
+                )
             }
         }
 
@@ -380,11 +383,11 @@ enum TailRemoteCLI {
         let osVer = ProcessInfo.processInfo.operatingSystemVersion
         let osStr = "\(osVer.majorVersion).\(osVer.minorVersion).\(osVer.patchVersion)"
         #if arch(arm64)
-        let arch = "arm64"
+            let arch = "arm64"
         #elseif arch(x86_64)
-        let arch = "x86_64"
+            let arch = "x86_64"
         #else
-        let arch = "unknown"
+            let arch = "unknown"
         #endif
         let codecList = (status["codecs"] as? [String] ?? []).joined(separator: ",")
         out("Host:     macOS \(osStr) (\(arch)), codecs=\(codecList.isEmpty ? "none" : codecList)")
@@ -433,7 +436,8 @@ enum TailRemoteCLI {
     @inline(never)
     private static func str(_ dict: [String: Any], _ key: String) -> String? {
         guard let raw = (dict[key] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !raw.isEmpty else { return nil }
+            !raw.isEmpty
+        else { return nil }
         return raw
     }
 
@@ -481,8 +485,7 @@ enum TailRemoteCLI {
         if width > 0 && height > 0 { meta.append("\(width)x\(height)") }
         if fps > 0 { meta.append("\(fps)fps") }
         if let enc = str(session, "encoder") ?? str(session, "codec") { meta.append(enc) }
-        if let path = str(session, "networkPath") { meta.append(path) }
-        else if isDirect { meta.append("direct") }
+        if let path = str(session, "networkPath") { meta.append(path) } else if isDirect { meta.append("direct") }
         if let state = str(session, "connectionState") { meta.append(state) }
         if let ice = str(session, "iceState"), ice != "connected" { meta.append("ice=\(ice)") }
         if session["framesEncoded"] is NSNumber { meta.append("frames=\(intVal(session, "framesEncoded"))") }
@@ -498,12 +501,17 @@ enum TailRemoteCLI {
 
     private static func fetchStatus() -> [String: Any]? {
         guard case .response(let code, let data) = localRequest(method: "GET", path: "/api/status", body: nil),
-              code == 200, let data else { return nil }
+            code == 200, let data
+        else { return nil }
         return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
     }
 
-    private static func localRequest(method: String, path: String, body: [String: Any]?, timeout: TimeInterval = 5) -> LocalRequestResult {
-        guard let url = URL(string: "http://127.0.0.1:17581\(path)") else { return .transportError("Invalid local API URL.") }
+    private static func localRequest(method: String, path: String, body: [String: Any]?, timeout: TimeInterval = 5)
+        -> LocalRequestResult
+    {
+        guard let url = URL(string: "http://127.0.0.1:17581\(path)") else {
+            return .transportError("Invalid local API URL.")
+        }
         var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
         req.httpMethod = method
         if method != "GET" && method != "HEAD" {
@@ -556,8 +564,9 @@ enum TailRemoteCLI {
 
     private static func extractError(_ data: Data?) -> String? {
         guard let data,
-              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let err = obj["error"] as? String else { return nil }
+            let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let err = obj["error"] as? String
+        else { return nil }
         return err
     }
 

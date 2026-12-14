@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import plistlib
 import re
 import shutil
 import subprocess
@@ -94,7 +95,8 @@ def run_phase(
             sys.stderr.write(f"--- stderr ---\n{stderr}\n")
         raise SystemExit(1)
 
-    if expected_marker not in stdout or "[ui-test] terminating cleanly" not in stdout:
+    clean_exit = "[ui-test] terminating cleanly" in stdout
+    if expected_marker not in stdout or clean_exit == (args == ["--ui-quit"]):
         sys.stderr.write(f"[{phase}] FAIL: missing expected completion markers in stdout\n")
         if stderr.strip():
             sys.stderr.write(f"--- stderr ---\n{stderr}\n")
@@ -127,6 +129,11 @@ def main() -> int:
         sys.stderr.write(f"FAIL: Release binary not found at {bin_path}\n")
         return 1
 
+    with (app_path / "Contents" / "Info.plist").open("rb") as plist:
+        if plistlib.load(plist).get("CFBundleIdentifier") != "com.reddawn.tailremote.uitest":
+            sys.stderr.write("FAIL: build the isolated GUI test app with --ui-test first\n")
+            return 1
+
     if ns.steps < 200 and ns.mode in ("all", "fuzz"):
         sys.stderr.write(f"FAIL: --steps must be >= 200 (got {ns.steps})\n")
         return 1
@@ -138,6 +145,15 @@ def main() -> int:
     tmp_home = Path(tempfile.mkdtemp(prefix="tailremote-ui-test-"))
     try:
         if ns.mode in ("all", "smoke"):
+            for args in (["stop"], ["stop", "--daemon"], ["stop", "extra"]):
+                result = subprocess.run([str(bin_path), *args], capture_output=True, text=True,
+                                        timeout=deadline - time.monotonic())
+                if result.returncode != 1 or result.stdout or "menu bar" not in result.stderr:
+                    raise SystemExit(f"Unexpected stop result: {result}")
+            help_text = subprocess.check_output([str(bin_path), "--help"], text=True,
+                                                timeout=deadline - time.monotonic())
+            if "Disabled on macOS" not in help_text or "Start in the menu bar" not in help_text:
+                raise SystemExit("Missing menu bar usage in --help")
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 sys.stderr.write(f"[L1-smoke] TIMEOUT: total budget {ns.timeout:.1f}s exhausted before start\n")
@@ -151,6 +167,8 @@ def main() -> int:
                 timeout_s=remaining,
                 isolated_home=tmp_home,
             )
+            run_phase(bin_path, "confirm-quit", ["--ui-quit"], "[ui-quit] confirming",
+                      deadline - time.monotonic(), tmp_home)
             print(f"    L1 PASS ({dt:.2f}s)")
 
         if ns.mode in ("all", "fuzz"):

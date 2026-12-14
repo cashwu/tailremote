@@ -12,14 +12,7 @@
 
 <sub>
 <b>English</b> ·
-<a href="docs/i18n/README.zh-CN.md">简体中文</a> ·
-<a href="docs/i18n/README.zh-TW.md">繁體中文</a> ·
-<a href="docs/i18n/README.ja.md">日本語</a> ·
-<a href="docs/i18n/README.ko.md">한국어</a> ·
-<a href="docs/i18n/README.de.md">Deutsch</a> ·
-<a href="docs/i18n/README.fr.md">Français</a> ·
-<a href="docs/i18n/README.es.md">Español</a> ·
-<a href="docs/i18n/README.pt.md">Português</a>
+<a href="docs/i18n/README.zh-TW.md">繁體中文</a>
 </sub>
 
 <br /><br />
@@ -145,8 +138,10 @@ tailremote start                                           # Start host silently
 tailremote status                                          # URL, displays, permissions, active sessions & peers
 tailremote wake <peer|mac>                                 # Wake a sleeping peer over LAN or Tailnet relay (macOS / Windows)
 tailremote display add --width 1920 --height 1080 --hidpi  # Create a 2x HiDPI virtual display (macOS)
-tailremote stop                                            # Stop host (Omarchy: systemctl --user stop tailremote-host.service)
+tailremote stop                                            # Windows: Stop host (Omarchy: systemctl --user stop tailremote-host.service)
 ```
+
+On macOS, `tailremote` starts in the menu bar or reopens the running host window. Closing or minimizing hides the window and keeps connections active. To quit, choose **Quit TailRemote** in the menu bar and confirm. `tailremote stop` returns 1. Closing the terminal may end a host started without arguments. For persistent use, launch from Finder, add a login item, or use `tailremote start`.
 
 <details>
 <summary><b>Build from source &amp; development</b></summary>
