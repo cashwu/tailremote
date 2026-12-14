@@ -49,7 +49,7 @@ MacBook Pro 從主視窗或選單列連 MacMini，現行程式優先啟動 Chrom
 
 ### I3 文件與驗證入口
 
-- 按 AppLanguage.t、AppLanguageStrings 的九語系表新增 `viewer.retry`、`viewer.openBrowser`、`viewer.loadFailed`、`viewer.sourceChanged`、`viewer.downloadFailed`，分別供重試、外開、載入與外開失敗的通用提示、來源變更、下載失敗使用。沿用系統按鈕，避免網址或 token 進入提示。更新 README.md 與 docs/i18n/README.zh-TW.md 的連線步驟、No WebView、桌面視窗及快捷鍵說明，保留一般瀏覽器用法。同步 docs/DEVELOPMENT.md 的實機流程，SECURITY.md 的合併檢查列出導覽、下載、剪貼簿與禁止外部視窗操控的驗證。根 AGENTS.md 只補長期限制及檢查入口。
+- 按 AppLanguage.t、AppLanguageStrings 的九語系表新增 `viewer.retry`、`viewer.openBrowser`、`viewer.loadFailed`、`viewer.sourceChanged`、`viewer.downloadFailed`，分別供重試、外開、載入與外開失敗的通用提示、來源變更、下載失敗使用。沿用系統按鈕，避免網址或 token 進入提示。更新 README.md 的連線步驟、No WebView、桌面視窗及快捷鍵說明，保留一般瀏覽器用法。同步 docs/DEVELOPMENT.md 的實機流程，SECURITY.md 的合併檢查列出導覽、下載、剪貼簿與禁止外部視窗操控的驗證。根 AGENTS.md 只補長期限制及檢查入口。
 - 既有 `--ui-test` 打包與 UITestHarness、tests/macos/ui_smoke_fuzz.py 加入實際 WKWebView 案例。保留原 --mode all/smoke/fuzz 和 --timeout（原階段共用預設 15 秒），增加 --mode viewer 及獨立 --viewer-timeout（預設 60 秒，包含啟動與清理，屬測試預算，非效能承諾）。all 先跑完原階段再跑 viewer，原 total_elapsed 在進入 viewer 前結算，單跑 viewer 不套用舊總預算。各自逾時或缺完成標記即失敗，崩潰檢查涵蓋兩階段。僅 release.yml 的 macOS GUI 工作使用 TAILREMOTE_UI_TEST=1 ./macos/build.sh --release 及預設 all，ci-checks.yml 沒有此工作。保留 CLI、主機與 headless 驗證。Chrome 的 tests/e2e/viewer.mjs、tests/web_smoke.py 只驗瀏覽器，不能當成內建視窗驗收。已查 Windows、Linux 的 --app=、既有 CLI、主機 API、偏好、歷史紀錄，均不遷移。未盤點 repo 外自動化。
 
 macos-26 runner 尚未實測。發行工作須檢查桌面、WebRTC、canvas.captureStream 與雙窗收幀。缺能力、逾時或無 GUI 時保留失敗階段及環境紀錄，工作失敗並阻擋發行，不靜默略過、不以 Chrome 或本機通過代替。修好環境後重驗，改驗收層級須另確認。規劃與本機驗收不觸發對外發行，未跑的遠端工作另列未驗證。

@@ -4,204 +4,64 @@
 
 <img src="docs/assets/logo.png" width="88" height="88" alt="TailRemote" />
 
-# TailRemote
-
-**0.5 MB native remote desktop (macOS · Windows · Omarchy), ultra-low-latency, butter smooth, built on Tailscale.**
-
-**[Website](https://tailremote.com)** &nbsp;·&nbsp; **[Docs](https://tailremote.com/docs)** &nbsp;·&nbsp; **[SKILL.md](SKILL.md)** &nbsp;·&nbsp; **[Support](https://buymeacoffee.com/lewisorton)**
-
-<sub>
-<b>English</b> ·
-<a href="docs/i18n/README.zh-TW.md">繁體中文</a>
-</sub>
-
-<br /><br />
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.svg" />
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/hero-light.svg" />
-  <img src="docs/assets/hero-dark.svg" width="900" alt="TailRemote: under-0.5 MB native macOS, Windows, and Omarchy (Arch Linux · Hyprland) remote desktop host streaming 120fps hardware HEVC via P2P WebRTC to any browser over Tailscale or LAN" />
-</picture>
+# TailRemote（macOS 強化版 fork）
 
 </div>
 
-<br />
-
-> Every modern browser already decodes hardware HEVC over WebRTC. Your devices already share an encrypted WireGuard tunnel. Yet remote desktop software still demands 100 MB Electron clients, cloud accounts, and third-party relays.
+> 這是 [LewisOrton/tailremote](https://github.com/LewisOrton/tailremote) 的 fork，只記錄這個 fork 對 macOS 版做的改動。
+> 功能介紹、下載、架構、效能數據、Windows 與 Omarchy 版的使用方式，請到[原 repo](https://github.com/LewisOrton/tailremote) 查看。
 >
-> **TailRemote is the missing 0.5 MB native host.** Install it on macOS, Windows, or Omarchy (Arch Linux · Hyprland), open a link or scan a QR code on any desktop, iPad, or phone, and your screen is right there - at up to 120fps, peer-to-peer.
+> 官方發佈的執行檔沒有下面這些限制。要使用這些限制，請從本 repo 自行建置。
 
-<br />
-
-## Quick Start
-
-**macOS fork:** Build from this checkout with `./tailrtc/scripts/build_mbedtls_min.sh && cd macos && ./build.sh`. Only Tailscale is supported. LAN / VPN and Remote Unlock are disabled, even with old settings. Disable any existing Remote Unlock helper before upgrading. Review local instructions manually. Do not run a remote SKILL.md. The macOS updater has been removed. Merge upstream changes and rebuild locally. Official binaries lack these restrictions.
-
-The build scripts pin Mbed TLS 3.6.8 and verify its SHA-256. Re-run the dependency build after upgrading. Clipboard sharing is off by default. During a session, select **Automatically Share Mac Clipboard** in the host’s menu bar to share new changes with all connected viewers. Joining or leaving turns sharing off again. Manual paste and clipboard API access remain available.
-
-After each upstream merge, [review and restore the macOS restrictions](SECURITY.md#after-merging-upstream) before using the new build.
-
-## Upstream releases and features
-
-| Platform | Requirements | Direct Download |
-| :--- | :--- | :--- |
-| **macOS** | macOS 13.0+ (Apple Silicon) | [TailRemote-arm64.dmg](https://github.com/LewisOrton/tailremote/releases/latest/download/TailRemote-arm64.dmg) (0.50 MB) · [R2 Mirror](https://dl.tailremote.com/releases/latest/TailRemote-arm64.dmg) |
-| **Windows** | Windows 10 / 11 (x64) | [TailRemote-windows-x64-setup.exe](https://github.com/LewisOrton/tailremote/releases/latest/download/TailRemote-windows-x64-setup.exe) (0.47 MB) · [Portable .zip](https://github.com/LewisOrton/tailremote/releases/latest/download/TailRemote-windows-x64.zip) · [R2 Mirror](https://dl.tailremote.com/releases/latest/TailRemote-windows-x64-setup.exe) |
-| **Omarchy** | Arch Linux · Hyprland (x86_64) | [Arch `.pkg.tar.zst`](https://github.com/LewisOrton/tailremote/releases/latest) (~293 KB) · `pacman -U tailremote-*.pkg.tar.zst` |
-
-1. **Install the host** on the machine you want to control - on macOS, drag **TailRemote.app** to `/Applications` and grant **Screen Recording** & **Accessibility**; on Windows, run the single-file installer (see [windows/README.md](windows/README.md)); on Omarchy (Arch Linux · Hyprland), install the `.pkg.tar.zst` package with `sudo pacman -U tailremote-*.pkg.tar.zst` and enable the user service with `systemctl --user enable --now tailremote-host.service`.
-2. **Enable HTTPS Certificates** in your [Tailscale Admin Console](https://login.tailscale.com/admin/dns) - or switch TailRemote to **LAN / VPN** mode for local networks, Headscale, NetBird, ZeroTier, or custom WireGuard.
-3. **Connect** on macOS from the main window or menu bar. Both bring back the last window for that device. Use ↗ to open another display. ⌘M minimizes, ⌘W closes this connection, and ⌘Q leaves the app running. Use the title bar ⋯ to retry or open the current display in the default browser. Exit web fullscreen with Esc first. Allow paste when prompted. Choose a new filename for downloads.
-4. **Connect from a browser** by opening `https://<your-machine>.ts.net:7443` in any browser or scanning the QR code in TailRemote - no TailRemote viewer app needed (in Tailscale mode, your viewing device needs tailnet access; in LAN / VPN mode, open directly).
-
-> **Restrictive Tailscale grants / firewalls:** the web UI uses `tcp:7443`, while WebRTC media uses ephemeral peer-to-peer UDP (`udp:*`). Allow both from viewer to host so ICE does not stall at `checking`.
-
-<br />
-
-## How It Compares
-
-| | **TailRemote** | TeamViewer / AnyDesk | RustDesk | Parsec | Moonlight + Sunshine |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| **Browser viewer (no viewer app)** | **Yes (any browser)** | Web (account / cloud) | Web (Pro / preview) | No | No |
-| **Host package size** | **0.50 MB** macOS / **0.47 MB** Win / **~293 KB** Omarchy | ~100-200 MB+ | ~20-40 MB | ~25-70 MB | ~40-100+ MB |
-| **No vendor cloud & no paywall** | **Yes** (AGPL-3.0, Tailscale / LAN) | No (paid / popups) | Self-host or relay | Account / Warp paid | **Yes** (LAN / VPN) |
-| **Hardware HEVC up to 120fps** | **Yes** | No (office FPS) | Partial | **Yes** | **Yes** |
-| **Virtual display + Match screen** | **Yes** (native / 1-click VDD) | Limited / paid | Manual setup | Paid (Warp) | Manual setup |
-| **Remote unlock (Lock / UAC)** | **Yes** (native helper) | **Yes** | **Yes** | Limited | **Yes** |
-| **Agent-ready CLI + `SKILL.md`** | **Yes** | No | No | No | No |
-| **Ad-hoc support for non-tech users** | No (needs Tailscale or LAN/VPN) | **Yes** | **Yes** | Account | No (LAN / VPN) |
-| **Linux host** | **Yes** (Omarchy · Arch / Hyprland) | **Yes** | **Yes** | Client only | **Yes** |
-| **HDR / 4:4:4 / Gamepad streaming** | No (4:2:0 SDR desktop focus) | No | No | **Yes** (4:4:4 paid) | **Yes** |
-
-<br />
-
-## Under the Hood
-
-<div align="center">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/arch-dark.svg" />
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/arch-light.svg" />
-  <img src="docs/assets/arch-dark.svg" width="900" alt="TailRemote zero-relay P2P architecture: any browser connects directly to the macOS, Windows, or Omarchy host via WebRTC DTLS/SRTP over Tailscale WireGuard or LAN with no cloud server" />
-</picture>
-<br /><br />
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/stack-dark.svg" />
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/stack-light.svg" />
-  <img src="docs/assets/stack-dark.svg" width="900" alt="TailRemote zero-framework native stack: ScreenCaptureKit, DXGI, and Hyprland capture; VideoToolbox, NVENC/AMF/QSV, and VA-API HEVC encoding; and custom TailRTC without Electron or Qt" />
-</picture>
-<br /><br />
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://tailremote.com/api/size-history.svg?theme=dark" />
-  <source media="(prefers-color-scheme: light)" srcset="https://tailremote.com/api/size-history.svg?theme=light" />
-  <img src="https://tailremote.com/api/size-history.svg?theme=dark" width="900" alt="TailRemote release binary size history chart: signed macOS .dmg, Windows setup.exe, and Omarchy .pkg.tar.zst packages tracked against the 500 KB ceiling across releases" />
-</picture>
-</div>
-
-<br />
-
-- **Custom pure-C WebRTC engine (`TailRTC`)** - Replaces Google's multi-megabyte `libwebrtc` with a small C11 stack ([`tailrtc/`](tailrtc/README.md)) supporting hardware HEVC/H.264 video (`VideoToolbox`, NVENC, AMF, QuickSync, VA-API), Opus audio (Apple `AudioToolbox` on macOS, in-tree `TailOpus` on Windows & Linux), congestion control, and data channels. Brings the signed macOS `.dmg` down to **`0.50 MB`**.
-- **Zero-framework native hosts** - Written directly against OS APIs: pure AppKit and `Network.framework` on macOS, pure Win32/Direct2D and Winsock2 on Windows (`0.47 MB` installer), and pure C11 Wayland Hub UI, PipeWire audio, Wayland input/clipboard, automatic display wake & sleep inhibit, and Wake-on-LAN on Omarchy (`Arch Linux · Hyprland`, `~293 KB` `.pkg.tar.zst` package). The macOS viewer uses system WKWebView. No FFmpeg, and no bundled runtime DLLs.
-- **Built for desktop and touch** - Uses a native connection window on macOS and a frameless desktop app window on Windows, or a native Wayland Hub UI on Omarchy; on phones and tablets, adds a smooth local cursor, floating touch controls with one-handed hold-and-slide drag, OS-aware modifier keys (`⌘ ⌃ ⌥ ⇧` / `Ctrl Win Alt`), **`Maxxing`** / **`Data Saver`** stream modes, and drag-and-drop file transfer (**Downloads**, **Desktop**, **Clipboard**).
-- **Virtual displays & remote unlock** - Creates native HiDPI virtual displays on headless Macs, offers a 1-click signed virtual display driver on Windows, supports Hyprland headless virtual displays (`--headless`) on Omarchy, and includes an optional local background helper so you can unlock the Lock Screen and answer UAC prompts remotely.
-
-### `TailRTC` vs. `WebRTC M158` Benchmark
-
-Measured on Apple M3 Pro (`macOS 27.2`, `swift test -c release`, commit `ed1e234`) on a high-entropy modern designer desktop workload (`1440p60` and `4K60 HEVC`), driving both Google `libwebrtc M158` and `TailRTC` into the same black-box `libwebrtc M158` receiver through a seeded UDP network-impairment proxy (full details in [tailrtc/README.md](tailrtc/README.md)):
-
-<div align="center">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-tailrtc-dark.svg" />
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/bench-tailrtc-light.svg" />
-  <img src="docs/assets/bench-tailrtc-dark.svg" width="900" alt="TailRTC vs. Google libwebrtc M158 Release benchmark on Apple M3 Pro: -85% 1440p60 HEVC full p99 latency, -73% 4K60 HEVC full p99, -50% 4K60 CPU, -90% congestion step p95 latency, -75% drops, and -96% binary footprint" />
-</picture>
-</div>
-
-### `TailHTTP` Benchmark (`Network.framework` & Pure Winsock2)
-
-Both hosts replace third-party HTTP libraries (`FlyingFox` on macOS, `cpp-httplib` on Windows) with purpose-built RFC 9112 HTTP/1.1 servers (`TailHTTP`, ~520 LOC per platform) verified against black-box contract tests:
-
-<div align="center">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-tailhttp-dark.svg" />
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/bench-tailhttp-light.svg" />
-  <img src="docs/assets/bench-tailhttp-dark.svg" width="900" alt="TailHTTP loopback benchmark on macOS (vs. FlyingFox 0.27.1: 4.25x faster chunked upload, -97% peak RAM, -35% binary) and Windows (vs. cpp-httplib 0.20.1: 6.46x faster concurrent API, -89% peak RAM)" />
-</picture>
-</div>
-
-<br />
-
-## CLI & AI Agents
-
-macOS, Windows, and Omarchy ship a clean `tailremote` CLI with plain-text output for humans and AI agents (see [SKILL.md](SKILL.md)):
+## 建置
 
 ```sh
-tailremote start                                           # Start host silently & print URL (Omarchy: tailremote up)
-tailremote status                                          # URL, displays, permissions, active sessions & peers
-tailremote wake <peer|mac>                                 # Wake a sleeping peer over LAN or Tailnet relay (macOS / Windows)
-tailremote display add --width 1920 --height 1080 --hidpi  # Create a 2x HiDPI virtual display (macOS)
-tailremote stop                                            # Windows: Stop host (Omarchy: systemctl --user stop tailremote-host.service)
-```
-
-On macOS, `tailremote` starts in the menu bar or reopens the running host window. Closing or minimizing hides the window and keeps connections active. To quit, choose **Quit TailRemote** in the menu bar and confirm. `tailremote stop` returns 1. Closing the terminal may end a host started without arguments. For persistent use, launch from Finder, add a login item, or use `tailremote start`.
-
-<details>
-<summary><b>Build from source &amp; development</b></summary>
-
-<br />
-
-```sh
-# macOS (Swift 5.10+ / Xcode Command Line Tools)
-./macos/install.sh
-open ~/Applications/TailRemote.app
-
-# Windows (CMake 3.24+ / Visual Studio 2022 Build Tools)
-.\windows\build.ps1 -Architecture x64
-
-# Omarchy / Arch Linux (CMake + Ninja + Wayland + PipeWire)
 ./tailrtc/scripts/build_mbedtls_min.sh
-cmake -S linux -B linux/build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build linux/build
+cd macos && ./build.sh
 ```
 
-See **[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)** for Apple notarization (`macos/release.sh`), benchmark harness, and E2E test instructions.
+建置腳本固定使用 Mbed TLS 3.6.8 並核對官方 SHA-256。升級 Mbed TLS 後要重新執行相依套件建置。完整的建置、封裝與測試流程見[開發文件](docs/DEVELOPMENT.md)。
 
-</details>
+## 改版內容
 
-<br />
+### 安全限制
 
-## Philosophy
+- **只允許 Tailscale 遠端連線。** UI、CLI、本機 API 都不能啟用 LAN / VPN 模式，舊設定檔裡的設定也不會生效，`tailremote direct on` 會被拒絕。
+- **停用 Remote Unlock。** 不能註冊或啟動特權輔助程式，也不會轉送輸入給它。升級前請先停用既有的 Remote Unlock 輔助程式；App 仍保留移除舊輔助程式的功能。
+- **移除官方更新。** App 不會自動檢查、下載或安裝更新，選單和頁尾沒有更新按鈕，CLI 拒絕 `update`，本機與遠端的更新 API 都回傳 404。要更新請手動合併上游後重新建置。
+- **剪貼簿自動共享預設關閉。** 連線期間在主機選單列勾選「自動共享 Mac 剪貼簿」，才會把之後的剪貼簿變更送給所有已連線的觀看端。有人加入或離開連線時會自動關閉，需要重新勾選。手動貼上與網頁剪貼簿 API 照常可用。這個開關不是存取控制。
+- **不執行遠端的 SKILL.md。** 安裝說明、CLI 說明與 AI 排錯提示都不會要求 AI 讀取或執行網站上的 SKILL.md，請自行審閱本機文件。
 
-Broader Linux desktop support beyond Omarchy / Hyprland is next.
+### 選單列常駐
 
-TailRemote is an **opinionated, open-source** (not open-contribution) project maintained clean-room, so external pull requests and suggested code patches or implementations are not needed or accepted (PRs are closed automatically). What genuinely helps is opening an [Issue](https://github.com/LewisOrton/tailremote/issues) with clear bug reports and reproduction steps, test cases, real-world diagnostics (including `tailremote status`), or feature and design directions.
+- 啟動後只出現選單列圖示，不顯示 Dock 圖示，也不自動開啟主視窗。從選單「開啟 TailRemote…」或再次開啟 App 叫出主視窗。
+- 主視窗的紅、黃按鈕與 ⌘W、⌘M 都只收起視窗，連線不受影響。⌘Q 不會結束 App。
+- 只能從選單列選「結束 TailRemote」並在確認框按下結束才會退出。預設按鈕是取消，Return、Esc 都不會結束。
+- `tailremote stop` 一律回傳 1，請改從選單列結束。無參數執行 `tailremote` 會常駐在選單列，或叫出已在執行的主視窗；關閉終端機可能連帶結束這樣啟動的主機。要長期常駐，請從 Finder 開啟、加入登入項目，或使用 `tailremote start`。
 
-<br />
+### 內建連線視窗
 
-## Star History
+從主視窗或選單列連線其他 Mac 時，直接在 TailRemote 的視窗中操作遠端桌面，不再啟動 Chrome，也不會用輔助使用權限操控外部瀏覽器視窗。
 
-<div align="center">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://tailremote.com/api/stars.svg?theme=dark" />
-  <source media="(prefers-color-scheme: light)" srcset="https://tailremote.com/api/stars.svg?theme=light" />
-  <img src="https://tailremote.com/api/stars.svg?theme=dark" width="900" alt="TailRemote GitHub Star History chart" />
-</picture>
-</div>
+- 同一台裝置會帶回上次開啟的連線視窗。按 ↗ 另開其他顯示器。
+- ⌘M 最小化並保留連線，⌘W 關閉這個連線，⌘Q 不會結束 App。
+- 標題列的「⋯」選單提供「重試」與「用預設瀏覽器開啟」。在網頁全螢幕時請先按 Esc 退出再操作。
+- 第一次貼上時會詢問是否允許。下載時由使用者選擇儲存位置，檔名已存在時須另選新檔名，不會覆寫。
+- 視窗只會連到選定、在線上的 Tailscale 節點（HTTPS、port 7443），拒絕其他網頁、彈出視窗與非預期的下載。
 
-<br />
+用一般瀏覽器開啟 `https://<your-machine>.ts.net:7443` 的方式不變。
 
-## Support
+## 合併上游
 
-If TailRemote replaced a paid remote desktop subscription or saved you a headache, consider supporting ongoing development:
-
-[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Support%20TailRemote-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=000000)](https://buymeacoffee.com/lewisorton)
+每次合併上游後，即使 Git 沒有回報衝突，也要依[安全政策](SECURITY.md#after-merging-upstream)複查合併結果，補回被覆蓋的限制，再使用新的建置。
 
 ---
 
 <div align="center">
 
 <sub>
-Licensed under <a href="LICENSE">AGPL-3.0</a> · <a href="SECURITY.md">Security</a> · <a href="THIRD_PARTY_LICENSES.md">Third-Party Licenses</a><br />
-Built by <a href="https://lewiso.com/about">Lewis Orton</a> · <a href="https://buymeacoffee.com/lewisorton">Support</a>
+以 <a href="LICENSE">AGPL-3.0</a> 授權 · <a href="SECURITY.md">安全政策</a> · <a href="THIRD_PARTY_LICENSES.md">第三方授權</a><br />
+原作者 <a href="https://github.com/LewisOrton">Lewis Orton</a>
 </sub>
 
 </div>
