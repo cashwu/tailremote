@@ -120,12 +120,17 @@
             let first = app.testViewers[0]
             guard let one = first.contentView as? WKWebView else { throw Failure(stage: "web view") }
             try await until("load failure") { first.attachedSheet != nil }
+            guard let progress = one.subviews.first(where: { $0.identifier?.rawValue == "viewer.connecting" })
+            else { throw Failure(stage: "missing connection progress") }
+            try await until("progress stopped after failure") { progress.isHidden }
             if let sheet = first.attachedSheet { first.endSheet(sheet) }
             try await until("failure dismissed") { first.attachedSheet == nil && first.isKeyWindow }
             guard let button = first.titlebarAccessoryViewControllers.first?.view as? NSPopUpButton,
                 let menu = button.menu
             else { throw Failure(stage: "retry menu") }
             menu.performActionForItem(at: 1)
+            guard !progress.isHidden else { throw Failure(stage: "missing retry progress") }
+            try await until("page loaded") { progress.isHidden }
             try await until("one offer") { try await state("offers") == 1 }
             _ = try await one.evaluateJavaScript("document.querySelector('#displayButton').click()")
             let link = "document.querySelector('a[href=\"/display/two\"]')"

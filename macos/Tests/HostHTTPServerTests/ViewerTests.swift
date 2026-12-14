@@ -9,7 +9,9 @@ final class ViewerTests: XCTestCase {
     func testViewerTranslations() {
         XCTAssertEqual(AppLanguage.strings.count, 2)
         for (language, table) in AppLanguage.strings {
-            for key in ["retry", "openBrowser", "loadFailed", "sourceChanged", "downloadFailed", "fileExists"] {
+            for key in [
+                "connecting", "retry", "openBrowser", "loadFailed", "sourceChanged", "downloadFailed", "fileExists",
+            ] {
                 XCTAssertFalse(table["viewer." + key, default: ""].isEmpty, language + key)
             }
             XCTAssertTrue(table["menu.local", default: ""].hasPrefix("TailRemote"))

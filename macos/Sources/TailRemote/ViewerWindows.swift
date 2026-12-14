@@ -77,10 +77,14 @@ final class ViewerWindows {
     fileprivate func perform(_ action: Action, from viewer: Viewer) {
         guard !viewer.busy, !viewer.closed else { return }
         viewer.busy = true
+        if case .retry = action { viewer.checkingSource = true }
         let original = viewer.location
         Task { [weak viewer] in
             guard let viewer else { return }
-            defer { viewer.busy = false }
+            defer {
+                viewer.checkingSource = false
+                viewer.busy = false
+            }
             let current = try? await source(original.id)
             guard viewer.location == original, !viewer.closed else { return }
             guard let current else { viewer.alert("viewer.loadFailed"); return }
@@ -206,6 +210,17 @@ private final class Viewer: NSObject, NSWindowDelegate, WKNavigationDelegate, WK
         contentRect: NSRect(x: 0, y: 0, width: 960, height: 600),
         styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
     let web: WKWebView
+    private let progress = NSView()
+    private let spinner = NSProgressIndicator()
+    var checkingSource = false { didSet { updateProgress() } }
+    private var loading = false { didSet { updateProgress() } }
+
+    private func updateProgress() {
+        let visible = !closed && (checkingSource || loading)
+        progress.isHidden = !visible
+        if visible { spinner.startAnimation(nil) } else { spinner.stopAnimation(nil) }
+    }
+
     var busy = false
     var closed = false
     private var observation: NSKeyValueObservation?
@@ -241,6 +256,29 @@ private final class Viewer: NSObject, NSWindowDelegate, WKNavigationDelegate, WK
         window.delegate = self
         window.contentView = web
         window.center()
+        let background = NSColor(white: 0.04, alpha: 1)
+        web.underPageBackgroundColor = background
+        progress.identifier = NSUserInterfaceItemIdentifier("viewer.connecting")
+        progress.frame = web.bounds
+        progress.autoresizingMask = [.width, .height]
+        progress.wantsLayer = true
+        progress.layer?.backgroundColor = background.cgColor
+        progress.isHidden = true
+        web.addSubview(progress)
+        spinner.style = .spinning
+        spinner.appearance = NSAppearance(named: .darkAqua)
+        let label = NSTextField(labelWithString: AppLanguage.t("viewer.connecting", ["name": title]))
+        label.textColor = .white
+        label.font = .boldSystemFont(ofSize: 16)
+        let stack = NSStackView(views: [spinner, label])
+        stack.orientation = .vertical
+        stack.spacing = 16
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        progress.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.centerXAnchor.constraint(equalTo: progress.centerXAnchor),
+            stack.centerYAnchor.constraint(equalTo: progress.centerYAnchor),
+        ])
         let menu = NSMenu()
         for (key, action) in [("viewer.retry", #selector(retry)), ("viewer.openBrowser", #selector(browser))] {
             menu.addItem(withTitle: AppLanguage.t(key), action: action, keyEquivalent: "").target = self
@@ -269,11 +307,19 @@ private final class Viewer: NSObject, NSWindowDelegate, WKNavigationDelegate, WK
 
     @objc func retry() { owner?.perform(.retry, from: self) }
     @objc func browser() { owner?.perform(.browser, from: self) }
-    func load() { navigation = web.load(URLRequest(url: location.target)) }
+    func load() {
+        loading = true
+        navigation = web.load(URLRequest(url: location.target))
+        if navigation == nil {
+            loading = false
+            alert("viewer.loadFailed")
+        }
+    }
     func windowDidBecomeKey(_ notification: Notification) { owner?.focused(self) }
     func windowWillClose(_ notification: Notification) { closed = true; owner?.retire(self) }
 
     func unload() {
+        loading = false
         observation = nil
         cancelTransfers()
         window.attachedSheet.map { window.endSheet($0) }
@@ -330,7 +376,9 @@ private final class Viewer: NSObject, NSWindowDelegate, WKNavigationDelegate, WK
         if !closed { navigation = nav }
     }
     func webView(_ webView: WKWebView, didFinish nav: WKNavigation!) {
-        if closed && nav === navigation { owner?.release(self) }
+        guard nav === navigation else { return }
+        loading = false
+        if closed { owner?.release(self) }
     }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation nav: WKNavigation!, withError error: Error) {
         failed(nav, error)
@@ -339,12 +387,14 @@ private final class Viewer: NSObject, NSWindowDelegate, WKNavigationDelegate, WK
     private func failed(_ nav: WKNavigation?, _ error: Error) {
         guard nav === navigation else { return }
         if closed { owner?.release(self); return }
+        loading = false
         let ns = error as NSError
         if ns.code != NSURLErrorCancelled && !(ns.domain == "WebKitErrorDomain" && ns.code == 102) {
             alert("viewer.loadFailed")
         }
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        loading = false
         cancelTransfers()
         if closed { owner?.release(self) } else { alert("viewer.loadFailed") }
     }

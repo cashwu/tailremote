@@ -36,6 +36,7 @@ extension AppLanguage {
     ]
 
     private static let rawKeys = """
+        viewer.connecting
         viewer.retry
         viewer.openBrowser
         viewer.loadFailed
@@ -120,6 +121,7 @@ extension AppLanguage {
         (
             "en",
             """
+            Connecting to {name}…
             Retry
             Open in Default Browser
             Could not open the remote desktop.
@@ -203,6 +205,7 @@ extension AppLanguage {
         (
             "zh-Hant",
             """
+            正在連線至 {name}…
             重試
             用預設瀏覽器開啟
             無法開啟遠端桌面。
