@@ -1055,6 +1055,37 @@ final class TSAccessTests: XCTestCase {
         }
     }
 
+    // A fresh install must start collapsed, and the user's choice must survive a new model
+    // (the next launch); otherwise viewer-only Macs keep the full card open every time.
+    @MainActor
+    func testPermissionsCardStartsCollapsedAndRemembersToggle() {
+        let key = HubViewModel.permissionsExpandedKey
+        let saved = UserDefaults.standard.object(forKey: key)
+        defer { UserDefaults.standard.set(saved, forKey: key) }
+        UserDefaults.standard.removeObject(forKey: key)
+
+        func makeModel() -> HubViewModel {
+            HubViewModel(
+                host: HostController(),
+                onSyncTailnet: {},
+                onOpenPeer: { _ in },
+                onPeersUpdated: { _ in },
+                readRecent: { [:] }
+            )
+        }
+
+        let model = makeModel()
+        XCTAssertFalse(model.makeState().permissionsExpanded)
+        var changes = 0
+        model.onChange = { _ in changes += 1 }
+        model.permissionsExpanded.toggle()
+        XCTAssertEqual(changes, 1)
+        XCTAssertTrue(makeModel().makeState().permissionsExpanded)
+
+        model.permissionsExpanded = false
+        XCTAssertFalse(makeModel().permissionsExpanded)
+    }
+
     @MainActor
     func testRefreshPeersBackgroundSkipsSyncInDirectOnlyMode() async {
         let host = HostController()

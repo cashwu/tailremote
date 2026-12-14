@@ -81,22 +81,22 @@ final class ThemedView: NSView {
                 case .none:
                     break
                 case .windowBackground:
-                    layer.backgroundColor = (dark ? NSColor.windowBackgroundColor : HubTheme.lightWindowBg).cgColor
+                    layer.backgroundColor = (dark ? NSColor.windowBackgroundColor : Latte.base).cgColor
                 case .fill(let color, let lightAlpha, let darkAlpha):
                     let alpha = dark ? darkAlpha : lightAlpha
                     layer.backgroundColor = (alpha < 1 ? color.withAlphaComponent(alpha) : color).cgColor
                 case .card(let hasShadow):
-                    layer.backgroundColor = (dark ? NSColor.white.withAlphaComponent(0.055) : NSColor.controlBackgroundColor).cgColor
-                    layer.borderColor = (dark ? NSColor.white.withAlphaComponent(0.11) : NSColor.labelColor.withAlphaComponent(0.07)).cgColor
+                    layer.backgroundColor = (dark ? NSColor.white.withAlphaComponent(0.055) : Latte.surface).cgColor
+                    layer.borderColor = (dark ? NSColor.white.withAlphaComponent(0.11) : Latte.text.withAlphaComponent(0.07)).cgColor
                     if hasShadow {
                         layer.shadowColor = NSColor.black.withAlphaComponent(dark ? 0.28 : 0.04).cgColor
                     }
                 case .warningBanner:
-                    layer.backgroundColor = NSColor.systemOrange.withAlphaComponent(dark ? 0.10 : 0.065).cgColor
-                    layer.borderColor = NSColor.systemOrange.withAlphaComponent(0.22).cgColor
+                    layer.backgroundColor = Latte.peach.withAlphaComponent(dark ? 0.10 : 0.065).cgColor
+                    layer.borderColor = Latte.peach.withAlphaComponent(0.22).cgColor
                     layer.shadowOpacity = 0
                 case .footerBar:
-                    layer.backgroundColor = (dark ? NSColor.windowBackgroundColor : HubTheme.lightWindowBg).cgColor
+                    layer.backgroundColor = (dark ? NSColor.windowBackgroundColor : Latte.base).cgColor
                 }
             }
             onAppearance?(self, dark)
@@ -127,8 +127,8 @@ final class CustomDrawView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         switch content {
         case .signalBars(let active, let isRelayed):
-            let activeColor: NSColor = isRelayed ? .systemOrange : .systemGreen
-            let inactiveColor = NSColor.labelColor.withAlphaComponent(0.18)
+            let activeColor: NSColor = isRelayed ? Latte.peach : Latte.green
+            let inactiveColor = Latte.text.withAlphaComponent(0.18)
             for idx in 0..<3 {
                 let rect = NSRect(x: CGFloat(idx) * 4.0, y: 0, width: 2.5, height: CGFloat(4 + idx * 3))
                 (idx < active ? activeColor : inactiveColor).setFill()
@@ -141,7 +141,7 @@ final class CustomDrawView: NSView {
             let track = NSBezierPath()
             track.appendArc(withCenter: center, radius: radius, startAngle: 0, endAngle: 360)
             track.lineWidth = 2
-            NSColor.labelColor.withAlphaComponent(0.14).setStroke()
+            Latte.text.withAlphaComponent(0.14).setStroke()
             track.stroke()
 
             let clamped = CGFloat(min(1.0, max(0.04, progress)))
@@ -149,7 +149,7 @@ final class CustomDrawView: NSView {
             arc.appendArc(withCenter: center, radius: radius, startAngle: 90, endAngle: 90 - clamped * 360, clockwise: true)
             arc.lineWidth = 2
             arc.lineCapStyle = .round
-            NSColor.controlAccentColor.setStroke()
+            Latte.mauve.setStroke()
             arc.stroke()
         }
     }
@@ -168,10 +168,10 @@ struct IconBadge {
 
         var tint: NSColor {
             switch self {
-            case .accent: .controlAccentColor
-            case .muted: .secondaryLabelColor
-            case .warning, .warningStrong: .systemOrange
-            case .success: .systemGreen
+            case .accent: Latte.mauve
+            case .muted: Latte.subtext0
+            case .warning, .warningStrong: Latte.peach
+            case .success: Latte.green
             }
         }
 
@@ -317,7 +317,7 @@ class HubActionControl: NSControl {
 
     func refreshAppearance() {
         if let hoverLabel {
-            hoverLabel.textColor = isHovering ? .labelColor : .secondaryLabelColor
+            hoverLabel.textColor = isHovering ? Latte.text : Latte.subtext0
         }
         guard hoverFill != nil || onAppearance != nil else { return }
         let dark = HubTheme.isDark(effectiveAppearance)
@@ -616,7 +616,7 @@ final class ModernButton: HubActionControl {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
 
-            let fgColor: NSColor = tinted ? .white : .labelColor
+            let fgColor: NSColor = tinted ? .white : Latte.text
             titleLabel.textColor = fgColor
             leadingIconView.contentTintColor = fgColor
             trailingIconView.contentTintColor = fgColor
@@ -624,14 +624,14 @@ final class ModernButton: HubActionControl {
             if !isEnabled && tinted {
                 let muted = dark
                     ? NSColor.white.withAlphaComponent(0.28)
-                    : NSColor.labelColor.withAlphaComponent(0.22)
+                    : Latte.text.withAlphaComponent(0.22)
                 gradientLayer.isHidden = true
                 layer.backgroundColor = muted.cgColor
                 layer.borderColor = NSColor.white.withAlphaComponent(0.14).cgColor
                 layer.shadowOpacity = 0
                 alphaValue = 1.0
             } else if tinted {
-                let tint = variant == .success ? HubTheme.successGreen : NSColor.controlAccentColor
+                let tint = variant == .success ? Latte.green : Latte.mauve
                 let topAlpha: CGFloat = pressed ? 0.85 : (hovering ? 0.96 : 1.0)
                 let botAlpha: CGFloat = pressed ? 0.78 : (hovering ? 0.86 : 0.90)
                 gradientLayer.isHidden = false
@@ -653,13 +653,13 @@ final class ModernButton: HubActionControl {
                     layer.backgroundColor = NSColor.white.withAlphaComponent(a).cgColor
                     layer.borderColor = NSColor.white.withAlphaComponent(hovering ? 0.22 : 0.14).cgColor
                 } else {
-                    let base = NSColor.controlBackgroundColor
+                    let base = Latte.surface
                     let overlayAlpha: CGFloat = pressed ? 0.09 : (hovering ? 0.05 : 0)
                     let blended = overlayAlpha > 0
-                        ? (base.blended(withFraction: overlayAlpha, of: .labelColor) ?? base)
+                        ? (base.blended(withFraction: overlayAlpha, of: Latte.text) ?? base)
                         : base
                     layer.backgroundColor = blended.cgColor
-                    layer.borderColor = NSColor.labelColor.withAlphaComponent(hovering ? 0.16 : 0.10).cgColor
+                    layer.borderColor = Latte.text.withAlphaComponent(hovering ? 0.16 : 0.10).cgColor
                 }
                 layer.shadowColor = NSColor.black.withAlphaComponent(0.04).cgColor
                 layer.shadowRadius = 2

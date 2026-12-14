@@ -86,6 +86,7 @@ final class MainWindowController: NSObject {
             }
             let win = HubWindow(contentViewController: controller)
             win.title = "TailRemote"
+            win.appearance = NSAppearance(named: .aqua)
             win.titleVisibility = .hidden
             win.titlebarAppearsTransparent = true
             win.titlebarSeparatorStyle = .none

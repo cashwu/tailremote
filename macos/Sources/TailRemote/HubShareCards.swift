@@ -215,7 +215,7 @@ final class PortEditorViewController: NSViewController {
     private let titleLabel = HubTheme.makeLabel("", size: 12.5, weight: .semibold)
     private let textField = NSTextField()
     private let applyButton = ModernButton(variant: .primary, compact: true)
-    private let footnoteLabel = HubTheme.makeLabel("", size: 11, color: .secondaryLabelColor, singleLine: false)
+    private let footnoteLabel = HubTheme.makeLabel("", size: 11, color: Latte.subtext0, singleLine: false)
     private var isApplying = false
     private var applyTask: Task<Void, Never>?
 
@@ -273,10 +273,10 @@ final class PortEditorViewController: NSViewController {
     func setError(_ message: String?) {
         if let message {
             footnoteLabel.stringValue = message
-            footnoteLabel.textColor = .systemOrange
+            footnoteLabel.textColor = Latte.peach
         } else {
             footnoteLabel.stringValue = AppLanguage.shared.t("direct.portHint")
-            footnoteLabel.textColor = .secondaryLabelColor
+            footnoteLabel.textColor = Latte.subtext0
         }
     }
 
@@ -330,7 +330,7 @@ final class TailscaleShareCard {
     }
 
     private let deviceNameLabel = HubTheme.makeLabel("", size: 15, weight: .semibold)
-    private let subtitleLabel = HubTheme.makeLabel("", size: 12.5, color: .secondaryLabelColor)
+    private let subtitleLabel = HubTheme.makeLabel("", size: 12.5, color: Latte.subtext0)
     private let consoleButton = ModernButton(variant: .secondary, compact: true, title: AppLanguage.shared.t("tailscale.openConsole"))
     private let aiCopyButton = ModernButton(variant: .secondary, compact: true, title: AppLanguage.shared.t("ai.copy"))
     private let copyButton = ModernButton(variant: .primary, compact: false)
@@ -375,13 +375,13 @@ final class TailscaleShareCard {
             subtitleLabel.stringValue = httpsRequired
                 ? lang.t("tailscale.httpsRequired")
                 : (showAI ? lang.t("ai.tailscaleFailed") : error)
-            subtitleLabel.textColor = .systemOrange
+            subtitleLabel.textColor = Latte.peach
         } else if state.remoteURL != nil {
             subtitleLabel.stringValue = lang.t("share.scanOrCopy")
-            subtitleLabel.textColor = .secondaryLabelColor
+            subtitleLabel.textColor = Latte.subtext0
         } else {
             subtitleLabel.stringValue = lang.t("share.connecting")
-            subtitleLabel.textColor = .secondaryLabelColor
+            subtitleLabel.textColor = Latte.subtext0
         }
 
         consoleButton.isHidden = !httpsRequired
@@ -428,15 +428,15 @@ final class DirectShareCard: NSObject {
     )
     private let titleLabel = HubTheme.makeLabel("", size: 15, weight: .semibold)
     let portPill = HubActionControl()
-    private let portLabel = HubTheme.makeLabel("", size: 11, weight: .medium, monospaced: true, color: .secondaryLabelColor)
-    private let subtitleLabel = HubTheme.makeLabel("", size: 12.5, color: .secondaryLabelColor)
+    private let portLabel = HubTheme.makeLabel("", size: 11, weight: .medium, monospaced: true, color: Latte.subtext0)
+    private let subtitleLabel = HubTheme.makeLabel("", size: 12.5, color: Latte.subtext0)
     private let enableSwitch = NSSwitch()
 
     private let expandedStack = HubTheme.makeStack(orientation: .vertical, alignment: .width, spacing: 16)
-    private let noInterfaceLabel = HubTheme.makeLabel("", size: 12, color: .secondaryLabelColor)
+    private let noInterfaceLabel = HubTheme.makeLabel("", size: 12, color: Latte.subtext0)
     private let interfacePicker = HubActionControl()
     private let interfaceLabel = HubTheme.makeLabel("", size: 12.5, weight: .medium, monospaced: true)
-    private let interfaceChevron = HubTheme.makeSymbolView("chevron.up.down", size: 10, weight: .semibold, tint: .secondaryLabelColor)
+    private let interfaceChevron = HubTheme.makeSymbolView("chevron.up.down", size: 10, weight: .semibold, tint: Latte.subtext0)
     private let copyButton = ModernButton(variant: .primary, compact: false)
     private let rotateButton = ModernButton(variant: .icon, compact: false, leadingSymbol: "arrow.clockwise")
     private let aiCopyButton = ModernButton(variant: .secondary, compact: true, title: AppLanguage.shared.t("ai.copy"))
@@ -461,7 +461,7 @@ final class DirectShareCard: NSObject {
         portPill.addSubview(portLabel)
         portLabel.pinEdges(to: portPill, horizontal: 7, vertical: 2)
         portPill.hoverLabel = portLabel
-        portPill.hoverFill = (.labelColor, 0.06, 0.11)
+        portPill.hoverFill = (Latte.text, 0.06, 0.11)
         portPill.onClick = { [weak self] in self?.togglePortPopover() }
 
         let titleRow = HubTheme.makeStack([titleLabel, portPill], orientation: .horizontal, alignment: .centerY, spacing: 6)
@@ -503,10 +503,10 @@ final class DirectShareCard: NSObject {
                 layer.backgroundColor = NSColor.white.withAlphaComponent(hovering ? 0.11 : 0.07).cgColor
                 layer.borderColor = NSColor.white.withAlphaComponent(hovering ? 0.22 : 0.14).cgColor
             } else {
-                let base = NSColor.controlBackgroundColor
-                let bg = hovering ? (base.blended(withFraction: 0.05, of: .labelColor) ?? base) : base
+                let base = Latte.surface
+                let bg = hovering ? (base.blended(withFraction: 0.05, of: Latte.text) ?? base) : base
                 layer.backgroundColor = bg.cgColor
-                layer.borderColor = NSColor.labelColor.withAlphaComponent(hovering ? 0.18 : 0.11).cgColor
+                layer.borderColor = Latte.text.withAlphaComponent(hovering ? 0.18 : 0.11).cgColor
             }
             layer.shadowColor = NSColor.black.withAlphaComponent(0.04).cgColor
             layer.shadowRadius = 2
@@ -549,17 +549,17 @@ final class DirectShareCard: NSObject {
 
         if state.directError != nil {
             subtitleLabel.stringValue = lang.t("ai.directFailed")
-            subtitleLabel.textColor = .systemOrange
+            subtitleLabel.textColor = Latte.peach
             aiRow.isHidden = false
             configureAICopyButton(aiCopyButton, copied: state.aiCopiedTarget == .direct, lang: lang)
         } else {
             aiRow.isHidden = true
             if state.directEnabled {
                 subtitleLabel.stringValue = lang.t("direct.active")
-                subtitleLabel.textColor = .secondaryLabelColor
+                subtitleLabel.textColor = Latte.subtext0
             } else {
                 subtitleLabel.stringValue = lang.t("direct.inactive")
-                subtitleLabel.textColor = .secondaryLabelColor
+                subtitleLabel.textColor = Latte.subtext0
             }
         }
 

@@ -2,6 +2,25 @@ import AppKit
 
 // MARK: - Appearance & Theme Helpers
 
+// Catppuccin Latte (https://github.com/catppuccin/catppuccin). The main window always uses
+// the light appearance, so these replace the system label and accent colors there.
+enum Latte {
+    private static func hex(_ rgb: UInt32) -> NSColor {
+        NSColor(
+            srgbRed: CGFloat((rgb >> 16) & 0xFF) / 255, green: CGFloat((rgb >> 8) & 0xFF) / 255,
+            blue: CGFloat(rgb & 0xFF) / 255, alpha: 1)
+    }
+    static let text = hex(0x4C4F69)
+    static let subtext0 = hex(0x6C6F85)
+    static let base = hex(0xEFF1F5)
+    static let surface = NSColor.white
+    static let mauve = hex(0x8839EF)
+    static let green = hex(0x40A02B)
+    static let peach = hex(0xFE640B)
+    static let blue = hex(0x1E66F5)
+    static let red = hex(0xD20F39)
+}
+
 enum HubTheme {
     static let windowWidth: CGFloat = 500
     static let initialHeight: CGFloat = 420
@@ -10,8 +29,6 @@ enum HubTheme {
     static let maxManualHeight: CGFloat = 680
     static let titlebarHeight: CGFloat = 44
 
-    static let successGreen = NSColor(srgbRed: 0.11, green: 0.66, blue: 0.33, alpha: 1.0)
-    static let lightWindowBg = NSColor(srgbRed: 250.0 / 255.0, green: 250.0 / 255.0, blue: 252.0 / 255.0, alpha: 1.0)
 
     static func isDark(_ appearance: NSAppearance) -> Bool {
         appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
@@ -22,7 +39,7 @@ enum HubTheme {
         size: CGFloat,
         weight: NSFont.Weight = .regular,
         monospaced: Bool = false,
-        color: NSColor = .labelColor,
+        color: NSColor = Latte.text,
         singleLine: Bool = true
     ) -> NSTextField {
         let label = NSTextField(labelWithString: text)
@@ -149,7 +166,7 @@ enum HubTheme {
 
     @MainActor
     static func makeDivider(alpha: CGFloat = 0.45, leadingInset: CGFloat = 0) -> NSView {
-        let line = ThemedView(style: .fill(.labelColor, lightAlpha: alpha * 0.16, darkAlpha: alpha * 0.18))
+        let line = ThemedView(style: .fill(Latte.text, lightAlpha: alpha * 0.16, darkAlpha: alpha * 0.18))
         line.pinSize(height: 1)
         guard leadingInset > 0 else { return line }
         let container = NSView()
@@ -253,11 +270,11 @@ private func makeSignalBarsView(isRelayed: Bool, latencyMs: Int?) -> CustomDrawV
 @MainActor
 struct ShareTabButton {
     let control = HubActionControl()
-    private let dot = HubTheme.makeDot(size: 6, color: .systemGreen)
+    private let dot = HubTheme.makeDot(size: 6, color: Latte.green)
     private let label: NSTextField
 
     init(title: String, onSelect: @escaping () -> Void) {
-        self.label = HubTheme.makeLabel(title, size: 11.5, weight: .medium, color: .secondaryLabelColor)
+        self.label = HubTheme.makeLabel(title, size: 11.5, weight: .medium, color: Latte.subtext0)
         label.setContentHuggingPriority(.required, for: .horizontal)
         label.setContentCompressionResistancePriority(.required, for: .horizontal)
         control.wantsLayer = true
@@ -277,7 +294,7 @@ struct ShareTabButton {
         control.onAppearance = { ctrl, dark, _ in
             guard let layer = ctrl.layer else { return }
             if (ctrl.customAccessibilityValue as? Int) == 1 {
-                layer.backgroundColor = (dark ? NSColor.white.withAlphaComponent(0.14) : NSColor.controlBackgroundColor).cgColor
+                layer.backgroundColor = (dark ? NSColor.white.withAlphaComponent(0.14) : Latte.surface).cgColor
                 layer.borderWidth = dark ? 0.75 : 0
                 layer.borderColor = (dark ? NSColor.white.withAlphaComponent(0.10) : NSColor.clear).cgColor
                 layer.shadowColor = NSColor.black.withAlphaComponent(dark ? 0.25 : 0.08).cgColor
@@ -295,8 +312,8 @@ struct ShareTabButton {
     func update(selected: Bool, active: Bool) {
         control.customAccessibilityValue = selected ? 1 : 0
         label.font = NSFont.systemFont(ofSize: 11.5, weight: selected ? .semibold : .medium)
-        label.textColor = selected ? .labelColor : .secondaryLabelColor
-        dot.style = .fill(active ? .systemGreen : NSColor.secondaryLabelColor.withAlphaComponent(0.35))
+        label.textColor = selected ? Latte.text : Latte.subtext0
+        dot.style = .fill(active ? Latte.green : Latte.subtext0.withAlphaComponent(0.35))
         control.refreshAppearance()
     }
 }
@@ -307,10 +324,10 @@ private struct PermissionRow {
     private let iconName: String
     private let badge: IconBadge
     private let titleLabel = HubTheme.makeLabel("", size: 13, weight: .semibold)
-    private let subtitleLabel = HubTheme.makeLabel("", size: 11.5, color: .secondaryLabelColor)
+    private let subtitleLabel = HubTheme.makeLabel("", size: 11.5, color: Latte.subtext0)
     private let grantedStack: NSStackView
-    private let grantedText = HubTheme.makeLabel("", size: 12, weight: .medium, color: .systemGreen)
-    private let grantButton = ModernButton(variant: .primary, compact: true, title: AppLanguage.shared.t("perm.grant"))
+    private let grantedText = HubTheme.makeLabel("", size: 12, weight: .medium, color: Latte.green)
+    private let grantButton = ModernButton(variant: .secondary, compact: true, title: AppLanguage.shared.t("perm.grant"))
 
     init(icon: String, onGrant: @escaping () -> Void) {
         self.iconName = icon
@@ -320,10 +337,10 @@ private struct PermissionRow {
             symbol: icon,
             symbolSize: 12.5,
             symbolWeight: .semibold,
-            tone: .warning
+            tone: .muted
         )
 
-        let grantedIcon = HubTheme.makeSymbolView("checkmark.circle.fill", size: 12, tint: .systemGreen)
+        let grantedIcon = HubTheme.makeSymbolView("checkmark.circle.fill", size: 12, tint: Latte.green)
         grantedText.setContentHuggingPriority(.required, for: .horizontal)
         grantedText.setContentCompressionResistancePriority(.required, for: .horizontal)
         self.grantedStack = HubTheme.makeStack([grantedIcon, grantedText], orientation: .horizontal, alignment: .centerY, spacing: 4)
@@ -341,13 +358,12 @@ private struct PermissionRow {
         row.pinEdges(to: view, horizontal: 11, vertical: 9)
     }
 
-    func update(title: String, subtitle: String, granted: Bool, primaryCTA: Bool, grantedLabel: String, grantLabel: String) {
-        badge.configure(symbol: granted ? "checkmark" : iconName, tone: granted ? .success : .warning)
+    func update(title: String, subtitle: String, granted: Bool, grantedLabel: String, grantLabel: String) {
+        badge.configure(symbol: granted ? "checkmark" : iconName, tone: granted ? .success : .muted)
         titleLabel.stringValue = title
-        titleLabel.textColor = granted ? .secondaryLabelColor : .labelColor
+        titleLabel.textColor = granted ? Latte.subtext0 : Latte.text
         subtitleLabel.stringValue = subtitle
         grantedText.stringValue = grantedLabel
-        grantButton.variant = primaryCTA ? .primary : .secondary
         grantButton.configure(title: grantLabel)
         grantedStack.isHidden = !granted
         grantButton.isHidden = granted
@@ -356,41 +372,66 @@ private struct PermissionRow {
 
 @MainActor
 struct PermissionsBanner {
-    let view = HubTheme.makeCard(warningBanner: true, cornerRadius: 14, hasShadow: false)
+    // Only zh-Hant is maintained in this fork; other UI languages show the same text.
+    static let hint = "只在這台 Mac 要被遠端控制時需要，只連線其他 Mac 可略過。"
+
+    let view = HubTheme.makeCard(cornerRadius: 14, hasShadow: true)
+    let header = HubActionControl()
+    let rowsCard = HubTheme.makeCard(cornerRadius: 11, hasShadow: false)
     private let headerTitle = HubTheme.makeLabel("", size: 13.5, weight: .semibold)
+    private let hintLabel = HubTheme.makeLabel(
+        hint, size: 11.5, color: Latte.subtext0, singleLine: false)
+    private let chevron = HubTheme.makeSymbolView(
+        "chevron.right", size: 11, weight: .semibold, tint: Latte.subtext0)
     private let screenRow: PermissionRow
     private let accessRow: PermissionRow
 
-    init(onRequestPermission: @escaping (String) -> Void) {
+    init(onToggle: @escaping () -> Void, onRequestPermission: @escaping (String) -> Void) {
         let headerBadge = IconBadge(
             size: 22,
             cornerRadius: 6.5,
             symbol: "hand.raised.fill",
             symbolSize: 11,
             symbolWeight: .semibold,
-            tone: .warningStrong
+            tone: .muted
         )
         self.screenRow = PermissionRow(icon: "record.circle") { onRequestPermission("screen") }
         self.accessRow = PermissionRow(icon: "cursorarrow.click.2") { onRequestPermission("control") }
 
-        let headerRow = HubTheme.makeStack([headerBadge.view, headerTitle], orientation: .horizontal, alignment: .centerY, spacing: 8)
-        let innerCard = HubTheme.makeCard(cornerRadius: 11, hasShadow: false)
-        let rowsStack = HubTheme.makeStack([screenRow.view, HubTheme.makeDivider(alpha: 0.45, leadingInset: 48), accessRow.view], orientation: .vertical, alignment: .width)
-        innerCard.addSubview(rowsStack)
-        rowsStack.pinEdges(to: innerCard)
+        let titleRow = HubTheme.makeStack(
+            [headerBadge.view, headerTitle, HubTheme.makeSpacer(minWidth: 8, priority: .init(1)), chevron],
+            orientation: .horizontal, alignment: .centerY, spacing: 8)
+        let headerStack = HubTheme.makeStack(
+            [titleRow, hintLabel], orientation: .vertical, alignment: .width, spacing: 4)
+        hintLabel.preferredMaxLayoutWidth = 380
+        header.translatesAutoresizingMaskIntoConstraints = false
+        header.focusRingType = .none
+        header.pointingHandCursor = true
+        header.onClick = onToggle
+        header.addSubview(headerStack)
+        headerStack.pinEdges(to: header)
 
-        let mainStack = HubTheme.makeStack([headerRow, innerCard], orientation: .vertical, alignment: .width, spacing: 11)
+        let rowsStack = HubTheme.makeStack([screenRow.view, HubTheme.makeDivider(alpha: 0.45, leadingInset: 48), accessRow.view], orientation: .vertical, alignment: .width)
+        rowsCard.addSubview(rowsStack)
+        rowsStack.pinEdges(to: rowsCard)
+
+        let mainStack = HubTheme.makeStack([header, rowsCard], orientation: .vertical, alignment: .width, spacing: 11)
         view.addSubview(mainStack)
         mainStack.pinEdges(to: view, inset: 14)
     }
 
     func update(state: HubState, lang: AppLanguage) {
-        headerTitle.stringValue = lang.t("perm.title")
+        let title = lang.t("perm.title")
+        headerTitle.stringValue = title
+        header.customAccessibilityLabel = "\(title)，\(Self.hint)"
+        header.setAccessibilityExpanded(state.permissionsExpanded)
+        chevron.image = HubTheme.symbolImage(
+            state.permissionsExpanded ? "chevron.down" : "chevron.right", size: 11, weight: .semibold)
+        rowsCard.isHidden = !state.permissionsExpanded
         screenRow.update(
             title: lang.t("perm.screenName"),
             subtitle: lang.t("perm.screenDesc"),
             granted: state.screenRecording,
-            primaryCTA: !state.screenRecording,
             grantedLabel: lang.t("perm.granted"),
             grantLabel: lang.t("perm.grant")
         )
@@ -398,7 +439,6 @@ struct PermissionsBanner {
             title: lang.t("perm.accessibilityName"),
             subtitle: lang.t("perm.accessibilityDesc"),
             granted: state.accessibility,
-            primaryCTA: state.screenRecording && !state.accessibility,
             grantedLabel: lang.t("perm.granted"),
             grantLabel: lang.t("perm.grant")
         )
@@ -418,16 +458,16 @@ final class PeerRow {
 
     private let statusDot: ThemedView
     private let nameButton = HubActionControl()
-    private let statusLabel = HubTheme.makeLabel("", size: 12, color: .secondaryLabelColor)
+    private let statusLabel = HubTheme.makeLabel("", size: 12, color: Latte.subtext0)
     private let statusSubtitleStack: NSStackView
     private var lastStableWidthLang: String?
 
     private let relayBars: CustomDrawView
-    private let relayLabel = HubTheme.makeLabel("DERP", size: 12, color: .systemOrange)
+    private let relayLabel = HubTheme.makeLabel("DERP", size: 12, color: Latte.peach)
     private let relaySubtitleButton = HubActionControl()
 
     private let directBars: CustomDrawView
-    private let directLabel = HubTheme.makeLabel("", size: 12, color: .secondaryLabelColor)
+    private let directLabel = HubTheme.makeLabel("", size: 12, color: Latte.subtext0)
     private let directSubtitleStack: NSStackView
 
     private static let actionPillMinWidth: CGFloat = 88
@@ -461,11 +501,11 @@ final class PeerRow {
             tone: peer.available ? .accent : .muted
         )
         self.nameLabel = HubTheme.makeLabel(peer.name, size: 14, weight: .semibold)
-        self.statusDot = HubTheme.makeDot(size: 6, color: .systemBlue)
+        self.statusDot = HubTheme.makeDot(size: 6, color: Latte.blue)
         self.statusSubtitleStack = HubTheme.makeStack([statusDot, statusLabel], orientation: .horizontal, alignment: .centerY, spacing: 5)
 
         self.relayBars = makeSignalBarsView(isRelayed: true, latencyMs: peer.latencyMs)
-        let qIcon = HubTheme.makeSymbolView("questionmark.circle", size: 11, weight: .medium, tint: NSColor.systemOrange.withAlphaComponent(0.85))
+        let qIcon = HubTheme.makeSymbolView("questionmark.circle", size: 11, weight: .medium, tint: Latte.peach.withAlphaComponent(0.85))
         qIcon.setContentHuggingPriority(.required, for: .horizontal)
         qIcon.setContentCompressionResistancePriority(.required, for: .horizontal)
         relaySubtitleButton.translatesAutoresizingMaskIntoConstraints = false
@@ -579,20 +619,20 @@ final class PeerRow {
         let mode: SubtitleMode
         var statusToolTip: String? = nil
         if copiedURL {
-            statusDot.style = .fill(HubTheme.successGreen)
-            statusLabel.textColor = HubTheme.successGreen
+            statusDot.style = .fill(Latte.green)
+            statusLabel.textColor = Latte.green
             statusLabel.stringValue = lang.t("share.copied")
             mode = .status
         } else if !peer.available, let wakeFeedback {
-            let color: NSColor = wakeFeedback.isError ? .systemOrange : HubTheme.successGreen
+            let color: NSColor = wakeFeedback.isError ? Latte.peach : Latte.green
             statusDot.style = .fill(color)
             statusLabel.textColor = color
             statusLabel.stringValue = wakeFeedback.message
             statusToolTip = wakeFeedback.detail ?? wakeFeedback.message
             mode = .status
         } else if incoming || !peer.available {
-            statusDot.style = .fill(incoming ? .systemBlue : NSColor.secondaryLabelColor.withAlphaComponent(0.45))
-            statusLabel.textColor = .secondaryLabelColor
+            statusDot.style = .fill(incoming ? Latte.blue : Latte.subtext0.withAlphaComponent(0.45))
+            statusLabel.textColor = Latte.subtext0
             statusLabel.stringValue = baseSubtitle
             mode = .status
         } else if isRelayed {
@@ -602,7 +642,7 @@ final class PeerRow {
             mode = .relay
         } else {
             directBars.content = .signalBars(active: signalBarCount(isRelayed: false, latencyMs: peer.latencyMs), isRelayed: false)
-            directLabel.textColor = isViewing ? HubTheme.successGreen : .secondaryLabelColor
+            directLabel.textColor = isViewing ? Latte.green : Latte.subtext0
             directLabel.stringValue = baseSubtitle
             mode = .direct
         }

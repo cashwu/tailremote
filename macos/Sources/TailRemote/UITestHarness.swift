@@ -285,6 +285,14 @@
             }
             win.layoutIfNeeded()
             check(!vc.permissionsBanner.view.isHidden && vc.shareCard.isHidden, "smoke-perms")
+            check(vc.permissionsBanner.rowsCard.isHidden, "smoke-perms-collapsed")
+            check(vc.permissionsBanner.header.accessibilityPerformPress(), "smoke-perms-expand")
+            win.layoutIfNeeded()
+            check(model.permissionsExpanded && !vc.permissionsBanner.rowsCard.isHidden, "smoke-perms-expanded")
+            checkInvariants(win, "smoke-perms-expanded")
+            check(vc.permissionsBanner.header.accessibilityPerformPress(), "smoke-perms-collapse")
+            win.layoutIfNeeded()
+            check(!model.permissionsExpanded && vc.permissionsBanner.rowsCard.isHidden, "smoke-perms-recollapsed")
 
             model.performBatch {
                 model.screenRecording = true
@@ -306,10 +314,8 @@
             win.layoutIfNeeded()
             check(model.shareTab == .tailscale && !vc.tailscaleCard.view.isHidden, "smoke-tab-ts-state")
 
-            win.appearance = NSAppearance(named: .darkAqua)
-            win.layoutIfNeeded()
-            win.appearance = NSAppearance(named: .aqua)
-            win.layoutIfNeeded()
+            // The main window keeps the light Latte theme regardless of the system appearance.
+            check(win.appearance?.name == .aqua && !HubTheme.isDark(win.effectiveAppearance), "smoke-light")
 
             for code in ["ja", "zh-Hans", "de", "en"] {
                 AppLanguage.shared.overrideCode = code
@@ -411,7 +417,7 @@
                 case 8:
                     AppLanguage.shared.overrideCode = langs[Int(nextRand(&state) % UInt64(langs.count))]
                 case 9:
-                    win.appearance = NSAppearance(named: (nextRand(&state) & 1) == 0 ? .darkAqua : .aqua)
+                    model.permissionsExpanded.toggle()
                 default:
                     if let menu = delegate.statusItem?.menu { delegate.menuNeedsUpdate(menu) }
                 }

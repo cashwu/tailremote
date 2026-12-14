@@ -14,11 +14,11 @@ final class HubViewController: NSViewController {
     )
 
     // Titlebar controls
-    let titlebarTabsContainer = ThemedView(style: .fill(.labelColor, alpha: 0.06))
+    let titlebarTabsContainer = ThemedView(style: .fill(Latte.text, alpha: 0.06))
     var tailscaleTabBtn: ShareTabButton!
     var directTabBtn: ShareTabButton!
     private let statusPill = ThemedView(pill: true)
-    private let statusDot = HubTheme.makeDot(size: 7, color: .systemGreen)
+    private let statusDot = HubTheme.makeDot(size: 7, color: Latte.green)
     let statusLabel = HubTheme.makeLabel("", size: 12, weight: .semibold)
 
     // Scroll & body
@@ -27,27 +27,27 @@ final class HubViewController: NSViewController {
     private let bodyStack = HubTheme.makeStack(orientation: .vertical, alignment: .width, spacing: 18)
 
     // Share section
-    private let shareTitleLabel = HubTheme.makeLabel("", size: 12, weight: .semibold, color: .secondaryLabelColor)
+    private let shareTitleLabel = HubTheme.makeLabel("", size: 12, weight: .semibold, color: Latte.subtext0)
     var permissionsBanner: PermissionsBanner!
     let shareCard = HubTheme.makeCard(cornerRadius: 14, hasShadow: true)
     let tailscaleCard = TailscaleShareCard()
     let directCard = DirectShareCard()
 
     // Devices section
-    private let devicesTitleLabel = HubTheme.makeLabel("", size: 12, weight: .semibold, color: .secondaryLabelColor)
+    private let devicesTitleLabel = HubTheme.makeLabel("", size: 12, weight: .semibold, color: Latte.subtext0)
     private let devicesSpinner = NSProgressIndicator()
     let emptyCard = HubTheme.makeCard(cornerRadius: 14, hasShadow: false)
     private let emptyIconView = NSImageView()
     private let emptyTitleLabel = HubTheme.makeLabel("", size: 14, weight: .semibold, singleLine: true)
-    private let emptySubtitleLabel = HubTheme.makeLabel("", size: 12.5, color: .secondaryLabelColor, singleLine: false)
+    private let emptySubtitleLabel = HubTheme.makeLabel("", size: 12.5, color: Latte.subtext0, singleLine: false)
     private let emptyAICopyButton = ModernButton(variant: .secondary, compact: true, title: AppLanguage.shared.t("ai.copy"))
     let peersCard = HubTheme.makeCard(cornerRadius: 14, hasShadow: true)
     private let peersStack = HubTheme.makeStack(orientation: .vertical, alignment: .width, spacing: 0)
 
     // Footer
     private let footerBar = ThemedView(style: .footerBar)
-    private let versionLabel = HubTheme.makeLabel("v\(AITroubleshoot.appVersion)", size: 12, weight: .medium, monospaced: true, color: .secondaryLabelColor)
-    private let displayErrorLabel = HubTheme.makeLabel("", size: 12, color: .systemRed)
+    private let versionLabel = HubTheme.makeLabel("v\(AITroubleshoot.appVersion)", size: 12, weight: .medium, monospaced: true, color: Latte.subtext0)
+    private let displayErrorLabel = HubTheme.makeLabel("", size: 12, color: Latte.red)
     private let remoteUnlockCheckbox = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     private let launchAtLoginCheckbox = NSButton(checkboxWithTitle: "", target: nil, action: nil)
 
@@ -147,7 +147,9 @@ final class HubViewController: NSViewController {
         bodyStack.pinEdges(to: documentView, top: 10, leading: 18, bottom: 18, trailing: 18)
 
         // Share section
-        permissionsBanner = PermissionsBanner { [weak self] kind in self?.model.requestPermission(kind) }
+        permissionsBanner = PermissionsBanner(
+            onToggle: { [weak self] in self?.model.permissionsExpanded.toggle() },
+            onRequestPermission: { [weak self] kind in self?.model.requestPermission(kind) })
         let shareCardContent = HubTheme.makeStack([tailscaleCard.view, directCard.view], orientation: .vertical, alignment: .width, spacing: 0)
         shareCard.addSubview(shareCardContent)
         shareCardContent.pinEdges(to: shareCard, inset: 16)
@@ -165,7 +167,7 @@ final class HubViewController: NSViewController {
         let devicesHeader = HubTheme.makeStack([devicesTitleLabel, devicesSpinner, HubTheme.makeSpacer(priority: .init(1))], orientation: .horizontal, alignment: .centerY, spacing: 6)
 
         emptyIconView.translatesAutoresizingMaskIntoConstraints = false
-        emptyIconView.contentTintColor = .secondaryLabelColor
+        emptyIconView.contentTintColor = Latte.subtext0
         emptyIconView.setContentHuggingPriority(.required, for: .horizontal)
         emptyIconView.setContentCompressionResistancePriority(.required, for: .horizontal)
         emptySubtitleLabel.preferredMaxLayoutWidth = 380
@@ -265,6 +267,8 @@ final class HubViewController: NSViewController {
 
         let online = tsActive || dnActive
         let ready = online && permissionsReady
+        // Permissions only matter for being controlled; connecting out still works, so no pending pill.
+        statusPill.isHidden = online && !permissionsReady
         statusLabel.stringValue = !online
             ? lang.t("status.offline")
             : (!permissionsReady
@@ -272,8 +276,8 @@ final class HubViewController: NSViewController {
                 : (state.connections > 0
                     ? lang.t("status.connected", ["count": "\(state.connections)"])
                     : lang.t("status.ready")))
-        let statusColor: NSColor = ready ? .systemGreen : .systemOrange
-        statusLabel.textColor = ready ? NSColor.labelColor.withAlphaComponent(0.75) : .systemOrange
+        let statusColor: NSColor = ready ? Latte.green : Latte.peach
+        statusLabel.textColor = ready ? Latte.text.withAlphaComponent(0.75) : Latte.peach
         statusDot.style = .fill(statusColor)
         statusPill.style = .fill(statusColor, alpha: 0.11)
 
@@ -332,7 +336,7 @@ final class HubViewController: NSViewController {
 
         let checkboxAttrs: [NSAttributedString.Key: Any] = [
             .font: NSFont.systemFont(ofSize: 12.5),
-            .foregroundColor: NSColor.secondaryLabelColor
+            .foregroundColor: Latte.subtext0
         ]
         remoteUnlockCheckbox.attributedTitle = NSAttributedString(string: lang.t("footer.remoteUnlock"), attributes: checkboxAttrs)
         remoteUnlockCheckbox.isHidden = !state.lockScreenAccess

@@ -33,6 +33,7 @@ struct HubState: Equatable {
     let directError: String?
     let directCopied: Bool
     let shareTab: HubViewModel.ShareTab
+    let permissionsExpanded: Bool
     let aiCopiedTarget: AICopyTarget?
 
     var directShareURL: String? {
@@ -150,6 +151,27 @@ final class HubViewModel {
         }
     }
 
+    static let permissionsExpandedKey = "PermissionsExpanded"
+    // UI tests start collapsed and never touch the user's saved choice.
+    private static var persistsPreferences: Bool {
+        #if !TAILREMOTE_RELEASE_APP || TAILREMOTE_UI_TEST
+            !UITestHarness.isEnabled(CommandLine.arguments)
+        #else
+            true
+        #endif
+    }
+    var permissionsExpanded =
+        persistsPreferences && UserDefaults.standard.bool(forKey: permissionsExpandedKey)
+    {
+        didSet {
+            guard permissionsExpanded != oldValue else { return }
+            if Self.persistsPreferences {
+                UserDefaults.standard.set(permissionsExpanded, forKey: Self.permissionsExpandedKey)
+            }
+            notifyChange()
+        }
+    }
+
     private var directInFlight = false
     private var desiredDirectEnabled: Bool?
     private var copyResetTask: Task<Void, Never>?
@@ -225,6 +247,7 @@ final class HubViewModel {
             directError: directError,
             directCopied: directCopied,
             shareTab: shareTab,
+            permissionsExpanded: permissionsExpanded,
             aiCopiedTarget: aiCopiedTarget
         )
     }
