@@ -56,6 +56,7 @@ extension AppLanguage {
         menu.quit
         alert.quitTitle
         alert.quitMessage
+        menu.quitBlocked
         alert.cancel
         status.connected
         status.ready
@@ -139,6 +140,7 @@ extension AppLanguage {
             Quit TailRemote
             Quit TailRemote?
             Quitting will disconnect all remote sessions.
+            Can’t quit while a remote session is connected.
             Cancel
             {count} connected
             Ready
@@ -221,6 +223,7 @@ extension AppLanguage {
             結束 TailRemote
             結束 TailRemote？
             結束將中斷所有遠端連線。
+            遠端連線中無法結束。
             取消
             {count} 個已連線
             就緒

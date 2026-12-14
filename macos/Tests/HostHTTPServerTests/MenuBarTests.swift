@@ -26,6 +26,16 @@ final class MenuBarTests: XCTestCase {
         }
     }
 
+    // Quitting a Mac that someone is controlling would cut them off with no way back in.
+    @MainActor
+    func testQuitBlockedWhileControlled() {
+        XCTAssertTrue(AppDelegate.canQuit(sessionCount: 0))
+        XCTAssertFalse(AppDelegate.canQuit(sessionCount: 1))
+        XCTAssertFalse(AppDelegate.canQuit(sessionCount: 3))
+        XCTAssertEqual(AppLanguage.strings["zh-Hant"]?["menu.quitBlocked"], "遠端連線中無法結束。")
+        XCTAssertEqual(AppLanguage.strings["en"]?["menu.quitBlocked"], "Can’t quit while a remote session is connected.")
+    }
+
     // Only English and Traditional Chinese remain, and the system language no longer decides.
     @MainActor
     func testDefaultsToTraditionalChinese() {

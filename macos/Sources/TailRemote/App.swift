@@ -302,6 +302,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let quit = menu.addItem(
             withTitle: AppLanguage.t("menu.quit"), action: #selector(confirmQuit), keyEquivalent: "")
         quit.target = self
+        if !Self.canQuit(sessionCount: host.media.sessionCount) {
+            quit.action = nil
+            quit.toolTip = AppLanguage.t("menu.quitBlocked")
+        }
     }
 
     func menuWillOpen(_ menu: NSMenu) {
@@ -377,7 +381,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    // A controlled Mac must stay reachable: whoever is remote has no way to relaunch it.
+    static func canQuit(sessionCount: Int) -> Bool { sessionCount == 0 }
+
     @objc private func confirmQuit() {
+        guard Self.canQuit(sessionCount: host.media.sessionCount) else { return }
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = AppLanguage.t("alert.quitTitle")
@@ -386,8 +394,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         alert.addButton(withTitle: AppLanguage.t("menu.quit")).keyEquivalent = ""
         NonModalAlert.present(
             alert, tag: "quit-confirm", cancelOnEscape: true,
-            onResponse: { response in
-                if response == .alertSecondButtonReturn { NSApp.terminate(nil) }
+            onResponse: { [weak self] response in
+                // A session may have connected while the dialog was open.
+                guard response == .alertSecondButtonReturn,
+                    let self, Self.canQuit(sessionCount: self.host.media.sessionCount)
+                else { return }
+                NSApp.terminate(nil)
             })
     }
 
