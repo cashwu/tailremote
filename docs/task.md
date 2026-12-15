@@ -47,3 +47,23 @@
   - [ ] 僅優化有 `onPartial` 的路徑，優先共用原比較規則並以二分搜尋插到相等項之後。維持可用者優先、名稱按 `localizedStandardCompare` 排序、同序者依結果抵達順序。離線結果也要納入後續快照，僅可用結果觸發回呼。保留最終節點更新、快取、無回呼的背景探索和 [HubViewModel](../macos/Sources/TailRemote/HubViewModel.swift) 的過期結果防護。
   - [ ] 把插入、快照與回呼判斷抽成 `PeerDiscovery` 內的 internal 函式，供 `discover` 與測試共用。以可控制的回覆順序比對舊邏輯與實際累積路徑的每次回呼、快照內容與最終清單。涵蓋空、單台、同名不同 ID、大小寫、全半形、數字與中文名稱、逆序、離線交錯、全離線和無回呼。確認先前快照不受後續插入影響，並檢查小清單及背景刷新成本。
   - [ ] 依 [macOS 驗證](tdd.md#macos)跑建置、完整 Swift 測試和變更檔嚴格格式檢查，重跑 [WV-T1](#macos-內建連線視窗) 的打包版 viewer，確認探索與觀看狀態時序。
+
+## 遠端連線首幀效能
+
+兩項可獨立執行，優先 WK-T1。初測使用已啟動的 WKWebView、內嵌 60 Hz 實體顯示器狀態與本機合成 WebRTC 對端。以下時間從頁面導覽開始，未含開窗、Tailscale 查詢及真實跨機傳輸。只作比較參考，沒有整體十倍的驗收門檻。
+
+- [ ] **WK-T1** 遠端幀率上限已確定時，提早送出 WebRTC offer（共用 Web，無前置任務）
+  - [ ] [app.js](../web/app.js) 每次載入頁面只量測一次（14 個畫面間隔，逾時 400 ms 則採 60 Hz），目前量測完成前的顯示器選擇都要等它。沿用現有分級，非虛擬顯示器的刷新率低於 82 Hz、缺值或無效而採 60 Hz 時，讓量測在背景完成，選擇流程不等它。保留虛擬顯示器切換模式及 90／120 Hz 的等待與逾時行為。維持省流量 30 fps、偏好與選擇過期防護。
+  - [ ] 擴充 [Web smoke](../tests/web_smoke.py)，在頁面程式載入前以 CDP 控制動畫幀與量測計時器，驗證量測未完成時，60 Hz 已送出唯一一筆 60 fps offer，省流量為 30 fps。補測缺值、0、81／82、109／110 Hz、觀看端上限、逾時與虛擬模式變更。快速切換高低刷新率顯示器時，過期選擇不能覆蓋新選擇，遲到的量測不得重連或把舊設定套到新 session。
+  - [ ] 保持打包方式相同，依下方方法比較。初測未合併 JS、無額外延遲，送出 offer 中位數 255.5 → 23 ms，首幀 532 → 299 ms。高刷新率主機不以加速為目標；另測非內嵌狀態，因 /api/status 請求可能與量測重疊。以消除不必要的等待、首幀穩定提前且協商參數正確為驗收依據。
+
+- [ ] **WK-T2** 讓 macOS 發行版穩定產出單一 JavaScript 檔（無前置任務）
+  - [ ] [打包工具](../scripts/minify-web.py) 已支援 esbuild，[發行工作](../.github/workflows/release.yml) 已安裝它。本機缺少工具或合併失敗時可能退回多檔。沿用既有工具與 `ESBUILD_PATH`，在[開發文件](DEVELOPMENT.md#macos)補安裝與檢查方式。維持 debug、其他平台與既有無 esbuild 模式，不自動下載工具。
+  - [ ] [正式發行](../macos/release.sh)與 macOS 發行 CI 的 UI 測試步驟都明確傳入 `TAILREMOTE_REQUIRE_WEB_BUNDLE=1` 並指定 `--release`。[build.sh](../macos/build.sh) 據此傳 `--require-bundle` 給打包工具，缺少 esbuild 或合併失敗須非零退出，不得繼續封裝。與 `--no-esbuild` 並用須報錯。一般本機 release（含 `--ui-test`）預設允許退回多檔，由 macOS 建置明確警告並提示修正方式。既有語法檢查失敗仍須中止。
+  - [ ] 在 [CI](../.github/workflows/ci-checks.yml) 執行的 `--check` 以暫存副本隔離工具搜尋。模擬缺少工具時須排除 `ESBUILD_PATH`、`PATH`、`/opt/homebrew/bin/esbuild` 和 `/usr/local/bin/esbuild`。缺少工具與合併失敗兩種情境都要核對一般與嚴格模式的退出碼和產物。補驗 macOS 呼叫端傳參及本機警告，成功路徑由本機及發行 CI 用真實 esbuild 驗證。成功時 `Contents/Resources/Web` 僅有一個 JS 檔 `app.js`，HTML 入口及預載引用均有效，WKWebView 實際只載入一個 JS 資源。多檔退路仍能載入。保留翻譯、內嵌狀態、原始檔、來源限制與 UI 測試隔離，檢查一般 release 及 UI 測試版產物，不執行發布。
+  - [ ] 固定刷新率邏輯，比較 JS 請求數、總位元組、offer 與首幀。初測 JS 13 → 1 檔，199,246 → 122,497 bytes。無延遲首幀均為 532 ms，每個靜態資源延遲 40 ms 時為 690.5 → 647 ms。以實際單檔載入、功能正常且無穩定首幀退步為準。
+
+### 首幀驗證方式
+
+- 每項先保留可重跑的對照程式與指令，固定硬體、版本、顯示器、編碼與網頁內容，只切換該項變因。以隔離的 WKWebView、loopback 和合成影像測試，分開記錄無延遲及每個靜態資源延遲 40 ms。各版本暖機後交錯至少 8 次，列出導覽到呼叫 `/api/offer`、到遠端 video 首次 `requestVideoFrameCallback` 的中位數及範圍。列出失敗與逾時，不能把失敗樣本當成功。CI 驗行為，不以固定毫秒數判定。
+- 執行 [Web 驗證](tdd.md#web)與[打包版 viewer](DEVELOPMENT.md#macos) 的雙視窗首幀、切換、重試和關窗回歸，完成後重建一般 release。記錄未驗項目，另列實機冷啟動、跨機連線及高刷新率結果，不能由合成測試推論。
