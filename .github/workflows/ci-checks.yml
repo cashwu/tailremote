@@ -7,6 +7,10 @@ on:
     paths:
       - 'web/**'
       - 'scripts/minify-web.py'
+      - 'tests/macos/web_bundle.sh'
+      - 'macos/build.sh'
+      - 'macos/release.sh'
+      - '.github/workflows/release.yml'
       - 'tests/*.test.mjs'
       - 'tests/web_smoke.py'
       - 'tests/linux/test_tailhttp_contract.py'
@@ -32,6 +36,9 @@ jobs:
 
       - name: Check web minifier
         run: python3 scripts/minify-web.py --check
+
+      - name: Check macOS web bundle policy
+        run: bash tests/macos/web_bundle.sh
 
       - name: Run JS unit tests
         run: node --test tests/input.test.mjs tests/zoom.test.mjs tests/rtc-stats.test.mjs tests/touch.test.mjs tests/clipboard.test.mjs tests/i18n.test.mjs

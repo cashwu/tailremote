@@ -16,6 +16,19 @@ open ~/Applications/TailRemote.app
 
 This builds `TailRemote.app`, installs it to `~/Applications/TailRemote.app`, and symlinks the CLI to `/opt/homebrew/bin/tailremote`.
 
+For a single JavaScript file, install esbuild with `brew install esbuild` and check
+`esbuild --version`, or set `export ESBUILD_PATH=/absolute/path/to/esbuild` and
+run `"$ESBUILD_PATH" --version`. The build never downloads esbuild. Local release
+builds (including `--ui-test`) warn and keep separate modules if bundling fails.
+Packaging and release CI require bundling. To check without publishing, run
+
+```sh
+TAILREMOTE_REQUIRE_WEB_BUNDLE=1 ./macos/build.sh --release
+find macos/.build/TailRemote.app/Contents/Resources/Web -name '*.js'
+```
+
+Only `app.js` should appear. Debug builds copy the original assets.
+
 Settings are persisted in `~/Library/Application Support/TailRemote/settings.json`.
 
 For local macOS GUI tests, run `./macos/build.sh --ui-test` followed by `python3 tests/macos/ui_smoke_fuzz.py` from the repository root in a logged-in desktop session. The test bundle uses `com.reddawn.tailremote.uitest` to isolate it from the installed app. The default run gives smoke and fuzz a shared 15 seconds, then runs the viewer with a separate 60 seconds including cleanup. Use `--mode viewer --viewer-timeout 60` for the viewer alone. This uses a random loopback port, synthetic media and isolated WebKit storage. A missing desktop, WebRTC, canvas capture, either video stream or a completion marker fails the release job. The macOS 26 runner needs separate verification.

@@ -489,6 +489,35 @@ def _extract_preload_target(tag: str) -> str | None:
     return None if norm in ("", ".") else norm.replace("\\", "/")
 
 
+def _check_bundle_modes(web_dir: str, td: str) -> None:
+    from pathlib import Path
+
+    # Keep the real interpreter, but hide even absolute Homebrew candidates.
+    script = Path(td, "minify-web.py")
+    source = Path(__file__).read_text()
+    for location in ("/opt/homebrew/bin/esbuild", "/usr/local/bin/esbuild"):
+        source = source.replace(location, str(Path(td, "missing")))
+    script.write_text(source)
+    broken = Path(td, "broken")
+    broken.write_text("#!/bin/sh\necho unresolved import >&2\nexit 1\n")
+    broken.chmod(0o755)
+    expected = {p.name for p in Path(web_dir).glob("*.js")}
+    for tool in ("", str(broken)):
+        env = dict(os.environ, PATH=td, ESBUILD_PATH=tool)
+        for flags, code in (([], 0), (["--require-bundle"], 1),
+                            (["--require-bundle", "--no-esbuild"], 2)):
+            with tempfile.TemporaryDirectory(dir=td) as stage:
+                shutil.copytree(web_dir, stage, dirs_exist_ok=True)
+                result = subprocess.run([sys.executable, str(script), *flags, stage],
+                                        env=env, capture_output=True, text=True)
+                assert result.returncode == code, (tool, flags, result.stderr)
+                assert {p.name for p in Path(stage).glob("*.js")} == expected
+                if tool and code != 2:
+                    assert "unresolved import" in result.stderr, result.stderr
+                if code == 1:
+                    assert ("failed" if tool else "missing") in result.stderr, result.stderr
+
+
 def _check_web_dir(web_dir: str) -> int:
     rc = _self_test()
     if rc != 0:
@@ -537,6 +566,8 @@ def _check_web_dir(web_dir: str) -> int:
                 expected = re.sub(r"\s+", " ", m.group(0)).replace("( ", "(").replace(" )", ")").replace(", ", ",")
                 assert expected in css_mini, f"style.css lost calc() spacing: {expected!r}"
 
+        _check_bundle_modes(web_dir, td)
+
         # 2. Verify full pipeline (including esbuild/i18n compaction if available)
         full_dir = os.path.join(td, "full")
         shutil.copytree(web_dir, full_dir)
@@ -559,7 +590,7 @@ def _check_web_dir(web_dir: str) -> int:
 
 def _find_esbuild() -> str:
     env_path = os.environ.get("ESBUILD_PATH", "").strip()
-    if env_path and os.path.isfile(env_path):
+    if env_path and os.path.isfile(env_path) and os.access(env_path, os.X_OK):
         return env_path
     for candidate in ("esbuild", "/opt/homebrew/bin/esbuild", "/usr/local/bin/esbuild"):
         found = shutil.which(candidate)
@@ -572,7 +603,10 @@ def _esbuild_minify(esbuild: str, path: str, ext: str) -> bytes | None:
     cmd = [esbuild, path, "--minify", "--charset=utf8"]
     if ext == ".js":
         cmd.append("--target=es2022")
-    res = subprocess.run(cmd, capture_output=True)
+    try:
+        res = subprocess.run(cmd, capture_output=True)
+    except OSError:
+        return None
     if res.returncode != 0 or not res.stdout:
         return None
     return res.stdout
@@ -588,7 +622,11 @@ def _esbuild_bundle_app(esbuild: str, app_js: str) -> bytes | None:
         "--charset=utf8",
         "--target=es2022",
     ]
-    res = subprocess.run(cmd, capture_output=True)
+    try:
+        res = subprocess.run(cmd, stdout=subprocess.PIPE)
+    except OSError as error:
+        print(f"Cannot run esbuild: {error}", file=sys.stderr)
+        return None
     if res.returncode != 0 or not res.stdout:
         return None
     return res.stdout
@@ -691,7 +729,7 @@ def _compact_i18n_js(node: str, i18n_js: str) -> None:
         print(f"Warning: i18n compaction skipped: {res.stderr.strip()}", file=sys.stderr)
 
 
-def _minify_dir(web_dir: str, use_esbuild: bool = True) -> int:
+def _minify_dir(web_dir: str, use_esbuild: bool = True, require_bundle: bool = False) -> int:
     node = shutil.which("node") or ""
     esbuild = _find_esbuild() if use_esbuild else ""
 
@@ -715,6 +753,11 @@ def _minify_dir(web_dir: str, use_esbuild: bool = True) -> int:
                     os.remove(os.path.join(web_dir, name))
                     removed_js.add(name)
             bundled_js = True
+
+    if require_bundle and not bundled_js:
+        reason = "esbuild bundle failed" if esbuild else "esbuild missing: install esbuild or set ESBUILD_PATH"
+        print(reason, file=sys.stderr)
+        return 1
 
     for root, _, files in os.walk(web_dir):
         for name in sorted(files):
@@ -763,6 +806,19 @@ def _minify_dir(web_dir: str, use_esbuild: bool = True) -> int:
                 if res.returncode != 0:
                     print(f"JS syntax check failed after minify: {path}\n{res.stderr}", file=sys.stderr)
                     return 1
+    if require_bundle:
+        from pathlib import Path
+
+        web = Path(web_dir)
+        html = (web / "index.html").read_text(encoding="utf-8")
+        if list(web.rglob("*.js")) != [web / "app.js"] or 'src="/app.js"' not in html:
+            print("Expected a single app.js entry", file=sys.stderr)
+            return 1
+        for tag in re.findall(r'<link\b[^>]*modulepreload[^>]*>', html, re.I):
+            target = _extract_preload_target(tag)
+            if target and not (web / target).is_file():
+                print(f"Missing modulepreload: {target}", file=sys.stderr)
+                return 1
     return 0
 
 
@@ -772,12 +828,16 @@ def main() -> int:
     if len(sys.argv) in (2, 3) and sys.argv[1] == "--check":
         default_web = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web")
         return _check_web_dir(sys.argv[2] if len(sys.argv) == 3 else default_web)
-    args = [a for a in sys.argv[1:] if a != "--no-esbuild"]
+    args = [a for a in sys.argv[1:] if a not in ("--no-esbuild", "--require-bundle")]
     use_esbuild = "--no-esbuild" not in sys.argv[1:]
-    if len(args) != 1 or args[0].startswith("-"):
-        print(f"Usage: {sys.argv[0]} [--no-esbuild] <web-dir> | --self-test | --check [web-dir]", file=sys.stderr)
+    require_bundle = "--require-bundle" in sys.argv[1:]
+    if require_bundle and not use_esbuild:
+        print("--require-bundle conflicts with --no-esbuild", file=sys.stderr)
         return 2
-    return _minify_dir(args[0], use_esbuild=use_esbuild)
+    if len(args) != 1 or args[0].startswith("-"):
+        print(f"Usage: {sys.argv[0]} [--no-esbuild | --require-bundle] <web-dir> | --self-test | --check [web-dir]", file=sys.stderr)
+        return 2
+    return _minify_dir(args[0], use_esbuild=use_esbuild, require_bundle=require_bundle)
 
 
 if __name__ == "__main__":
