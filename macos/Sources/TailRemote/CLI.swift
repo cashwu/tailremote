@@ -340,8 +340,8 @@ enum TailRemoteCLI {
                 "Enable Screen Recording for TailRemote in System Settings -> Privacy & Security -> Screen Recording.")
         }
         if !accessibility {
-            actions.append(
-                "Enable Accessibility for TailRemote in System Settings -> Privacy & Security -> Accessibility.")
+            let setting = PlatformPermissions.usesPostEventAccess ? "System & App Protection Override" : "Accessibility"
+            actions.append("Enable TailRemote in System Settings -> Privacy & Security -> \(setting).")
         }
         let tailscaleReady = url?.isEmpty == false && networkError == nil
         let directReady =

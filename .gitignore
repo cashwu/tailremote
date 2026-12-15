@@ -3,6 +3,7 @@
 macos/.build/
 macos/.swiftpm/
 macos/dist/
+macos/.local-sign-identity
 .DS_Store
 __pycache__/
 dist/

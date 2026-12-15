@@ -7,6 +7,15 @@ version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Packagi
 dist="$PWD/dist"
 mkdir -p "$dist"
 
+# Keep local releases on the same certificate across upgrades.
+if [[ -z "${SIGN_IDENTITY:-}" && -z "${NOTARY_PROFILE:-}" && -f .local-sign-identity ]]; then
+    SIGN_IDENTITY=$(<.local-sign-identity)
+    if [[ ! "$SIGN_IDENTITY" =~ ^[[:xdigit:]]{40}$ ]]; then
+        echo "Invalid certificate fingerprint in macos/.local-sign-identity" >&2
+        exit 1
+    fi
+fi
+
 if [[ -z "${SIGN_IDENTITY:-}" ]]; then
     SIGN_IDENTITY=$(security find-identity -v -p codesigning | awk -F'"' '/Developer ID Application:/ {print $2; exit}' || true)
     if [[ -z "$SIGN_IDENTITY" ]]; then

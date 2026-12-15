@@ -78,6 +78,8 @@ TAILREMOTE_WEBRTC_LOCAL_PATH=/path/to/WebRTC.xcframework swift test --package-pa
 
 ## Packaging & Notarization (macOS Release)
 
+For local releases, put the 40-character SHA-1 fingerprint of an Apple Development identity from `security find-identity -v -p codesigning` in the ignored file `macos/.local-sign-identity`. Run `./macos/release.sh` to reuse it across builds. An invalid or unavailable pinned identity fails signing. Explicit `SIGN_IDENTITY` or notarization bypasses this local setting. Switching from ad-hoc signing may require granting permissions again.
+
 To build a signed `.dmg` and `.zip` for distribution (requires a `Developer ID Application` certificate):
 
 ```sh

@@ -151,8 +151,8 @@ extension AppLanguage {
             macOS permissions needed
             Screen Recording
             View this Mac’s screen
-            Accessibility
-            Control mouse and keyboard
+            \(PlatformPermissions.usesPostEventAccess ? "System & App Protection Override" : "Accessibility")
+            \(PlatformPermissions.usesPostEventAccess ? "Restart TailRemote after granting access" : "Control mouse and keyboard")
             Grant
             Granted
             Share This Mac
@@ -235,8 +235,8 @@ extension AppLanguage {
             需要 macOS 權限
             螢幕錄製
             檢視此 Mac 的螢幕畫面
-            輔助使用
-            遠端控制滑鼠與鍵盤
+            \(PlatformPermissions.usesPostEventAccess ? "覆蓋系統與 App 防護" : "輔助使用")
+            \(PlatformPermissions.usesPostEventAccess ? "控制鍵鼠，授權後請重新啟動 TailRemote" : "遠端控制滑鼠與鍵盤")
             前往授權
             已授權
             分享此 Mac

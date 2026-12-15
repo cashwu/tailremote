@@ -3,12 +3,27 @@ import ApplicationServices
 import ScreenCaptureKit
 
 enum PlatformPermissions {
+    static var usesPostEventAccess: Bool {
+        if #available(macOS 27.3, *) { return true }
+        return false
+    }
+
+    static func controlGranted(
+        usePostEvent: Bool = usesPostEventAccess,
+        postEvent: () -> Bool = CGPreflightPostEventAccess,
+        accessibility: () -> Bool = AXIsProcessTrusted
+    ) -> Bool {
+        usePostEvent ? postEvent() : accessibility()
+    }
+
     static func status() -> [String: Bool] {
-        ["screen": CGPreflightScreenCaptureAccess(), "control": AXIsProcessTrusted()]
+        ["screen": CGPreflightScreenCaptureAccess(), "control": controlGranted()]
     }
 
     private static let screenPromptedKey = "TailRemote.screenPermissionPrompted"
-    private static let controlPromptedKey = "TailRemote.controlPermissionPrompted"
+    private static let controlPromptedKey =
+        usesPostEventAccess
+        ? "TailRemote.postEventPermissionPrompted" : "TailRemote.controlPermissionPrompted"
 
     @MainActor static func request(_ name: String) -> Bool {
         switch name {
@@ -22,15 +37,19 @@ enum PlatformPermissions {
                 UserDefaults.standard.set(true, forKey: screenPromptedKey)
                 return CGRequestScreenCaptureAccess()
             }
-            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
+            NSWorkspace.shared.open(
+                URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
             return false
         case "control":
-            if AXIsProcessTrusted() { return true }
+            if controlGranted() { return true }
             if !UserDefaults.standard.bool(forKey: controlPromptedKey) {
                 UserDefaults.standard.set(true, forKey: controlPromptedKey)
-                return AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
+                if usesPostEventAccess { return CGRequestPostEventAccess() }
+                return AXIsProcessTrustedWithOptions(
+                    [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
             }
-            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+            NSWorkspace.shared.open(
+                URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
             return false
         default:
             return false
