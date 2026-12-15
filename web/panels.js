@@ -70,6 +70,7 @@ export function installPanels({
   getCurrent,
   save,
   streamMode,
+  viewerHzReady,
   codecName,
   selectDisplay,
   beginSelection,
@@ -325,23 +326,40 @@ export function installPanels({
 
     const showModes = !phoneViewer && hostSnapshot.displayModes !== false;
     let modeHost = null;
+    let modeRevision = 0;
+    const generation = getSelectionGeneration();
+    const modeChanged = async (updated, applied) => {
+      const windows = hostSnapshot.platform === 'windows';
+      const revision = applied ? ++modeRevision : modeRevision;
+      if (applied || updated.refreshRate !== getDisplay()?.refreshRate) await viewerHzReady;
+      if (!applied && (revision !== modeRevision || !listBox.isConnected || modeHost?.querySelector('fieldset:disabled'))) return;
+      if (!isSelectionCurrent(generation) || getDisplay()?.id !== updated.id) return;
+      setDisplay(updated);
+      const prefs = getPrefs();
+      const session = getCurrent();
+      let reconnect = applied && (windows || !session);
+      if (prefs) {
+        const { fps } = streamMode(prefs);
+        if (fps !== prefs.fps) {
+          prefs.fps = fps;
+          save();
+          if (!reconnect && session?.id) updateLiveStream({ fps });
+          else if (session) reconnect = true;
+        }
+      }
+      refreshBadges();
+      if (!touchViewer && getPrefs()) zoom.setViewMode(getPrefs().view);
+      const activeMeta = listBox.querySelector('.displayRow.active .rowMeta');
+      if (activeMeta) {
+        const scaleText = Number((updated.pixelWidth / updated.width).toFixed(2)) + '×';
+        activeMeta.textContent = `${updated.width} × ${updated.height} · ${scaleText}`;
+      }
+      if (reconnect) return connect();
+    };
     const renderModeControls = (hostData) => {
       if (!modeHost || !showModes) return;
       disposeModes();
       modeHost.replaceChildren();
-      const generation = getSelectionGeneration();
-      const modeChanged = (updated, applied) => {
-        if (!isSelectionCurrent(generation) || getDisplay()?.id !== updated.id) return;
-        setDisplay(updated);
-        refreshBadges();
-        if (!touchViewer && getPrefs()) zoom.setViewMode(getPrefs().view);
-        const activeMeta = listBox.querySelector('.displayRow.active .rowMeta');
-        if (activeMeta) {
-          const scaleText = Number((updated.pixelWidth / updated.width).toFixed(2)) + '×';
-          activeMeta.textContent = `${updated.width} × ${updated.height} · ${scaleText}`;
-        }
-        if (applied && (getHost().platform === 'windows' || !getCurrent()?.id)) return connect();
-      };
       if (hostData.platform === 'windows') {
         disposeModes = windowsDisplayModes(modeHost, getDisplay(), modeChanged, () => getCurrent()?.id);
       } else {
@@ -377,7 +395,6 @@ export function installPanels({
         renderModeControls(hostSnapshot);
       }
     }
-    const generation = getSelectionGeneration();
     const listSignature = (h) =>
       JSON.stringify([
         h.virtualDisplays !== false,
@@ -389,6 +406,7 @@ export function installPanels({
     try {
       latestHost = await api('/api/status');
       if (!isSelectionCurrent(generation)) return;
+      if (modeRevision) return;
       setHost(latestHost);
     } catch (error) {
       if (listBox.isConnected) listBox.append(el('p', error.message, 'sub'));
@@ -406,10 +424,9 @@ export function installPanels({
         latestDisplay.pixelHeight !== prevDisplay.pixelHeight ||
         Boolean(latestDisplay.canRestore) !== Boolean(prevDisplay.canRestore) ||
         Boolean(latestDisplay.isVirtual) !== Boolean(prevDisplay.isVirtual));
-    if (displayChanged) {
-      setDisplay(latestDisplay);
-      refreshBadges();
-      if (!touchViewer) zoom.setViewMode(getPrefs().view);
+    if (displayChanged || (latestDisplay && latestDisplay.refreshRate !== prevDisplay.refreshRate)) {
+      await modeChanged(latestDisplay, false);
+      if (!isSelectionCurrent(generation) || modeRevision || !listBox.isConnected) return;
     }
     if (listSignature(latestHost) !== initialSignature) {
       renderDisplayList(latestHost);
@@ -428,29 +445,27 @@ export function installPanels({
     connect();
   }
 
-  $('qualityButton').onclick = () => {
-    if (!openPanel(t('toolbar.stream'), $('qualityButton'))) return;
-    const prefs = getPrefs();
-    function updateLiveStream(payload) {
-      const session = getCurrent();
-      streamUpdates = streamUpdates.then(async () => {
-        if (getCurrent() !== session) return;
-        await applyLiveStream(payload);
-      });
-    }
-    async function applyLiveStream(payload) {
-      const current = getCurrent();
-      if (current?.id) {
+  function updateLiveStream(payload) {
+    const session = getCurrent();
+    const generation = getSelectionGeneration();
+    streamUpdates = streamUpdates.then(async () => {
+      if (getCurrent() !== session || !isSelectionCurrent(generation)) return;
+      if (session?.id) {
         try {
-          await api('/api/sessions/' + encodeURIComponent(current.id) + '/stream', 'POST', payload);
+          await api('/api/sessions/' + encodeURIComponent(session.id) + '/stream', 'POST', payload);
           return;
         } catch {
           // Fall back to reconnect if the session closed mid-update.
+          if (getCurrent() !== session || !isSelectionCurrent(generation)) return;
         }
       }
-      if (current !== getCurrent()) return;
       connect();
-    }
+    });
+  }
+
+  $('qualityButton').onclick = () => {
+    if (!openPanel(t('toolbar.stream'), $('qualityButton'))) return;
+    const prefs = getPrefs();
     segmentedField(
       content,
       t('panel.streamMode'),

@@ -79,12 +79,13 @@ export function displayModeControls(content, id, onChange, initialHost) {
   async function refresh() {
     if (!active() || busy) return;
     try {
+      const previous = display;
       const host = await api('/api/status');
-      if (!active() || busy) return;
+      if (!active() || busy || display !== previous) return;
       display = host.displays.find((item) => item.id === id);
       hasVirtual = host.displays.some((item) => item.isVirtual);
       if (!display) throw new Error(t('conn.displayGone'));
-      onChange(display, false);
+      await onChange(display, false);
       render();
     } catch (error) {
       if (!active()) return;

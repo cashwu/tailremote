@@ -488,6 +488,211 @@ class SmokeHTTPHandler(http.server.SimpleHTTPRequestHandler):
         self._send_json({"ok": True})
 
 
+def check_offer_timing(cdp: CDPClient, session: str, port: int) -> None:
+    def evaluate(js):
+        return cdp.evaluate(js, session)
+
+    def wait_for(js):
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            if evaluate(js):
+                return
+            time.sleep(0.02)
+        raise RuntimeError(f"{case}: timed out waiting for {js}")
+
+    # Hold only the measurement deadline. Drive animation frames independently of wall time.
+    source = """
+      const frames = [], offers = [], modes = [], streams = [];
+      // The fake host returns empty SDP. Rejecting it would trigger an unrelated reconnect.
+      RTCPeerConnection.prototype.setRemoteDescription = async () => {};
+      window.requestAnimationFrame = cb => frames.push(cb);
+      let deadline;
+      const timer = window.setTimeout;
+      window.setTimeout = (cb, ms, ...args) => {
+        if (ms !== 400 || deadline) return timer(cb, ms, ...args);
+        deadline = cb;
+        return -1;
+      };
+      function tick(hz) {
+        for (let i = 1; i <= 15; i++) frames.splice(0).forEach(cb => cb(i * 1000 / hz));
+      }
+      const original = window.fetch;
+      window.fetch = (path, options) => {
+        if (path.endsWith('/mode')) {
+          modes.push(path);
+          return Promise.resolve(Response.json({...target, refreshRate:120}));
+        }
+        if (path.endsWith('/stream')) streams.push(options.body);
+        if (path === '/api/offer') {
+          const {displayID, fps, maxBitrateMbps} = JSON.parse(options.body);
+          offers.push([displayID, fps, maxBitrateMbps]);
+        }
+        return original(path, options);
+      };
+    """
+    # Host Hz, viewer Hz (0 = timeout), negotiated fps, special case.
+    for case, (rate, viewer, fps, kind) in enumerate([
+        (60, 120, 60, ''), (60, 120, 30, 'saver'), (None, 120, 60, ''),
+        (0, 120, 60, ''), ('bad', 120, 60, ''), (81, 120, 60, ''),
+        (82, 120, 90, ''), (109, 120, 90, ''), (110, 120, 120, ''),
+        (120, 90, 90, ''), (120, 0, 60, ''), (60, 120, 120, 'virtual'),
+        (120, 120, 60, 'switch'),
+    ]):
+        target = dict(id='target', name='Target', width=321, height=180, isVirtual=kind == 'virtual')
+        if rate is not None:
+            target['refreshRate'] = rate
+        status = dict(MOCK_STATUS, codecs=['H264'], displays=[target, dict(target, id='low', refreshRate=60)])
+        setup = f"""
+          const target = {json.dumps(target)};
+          window.__trInitialStatus = {json.dumps(status)};
+          localStorage.setItem('tailremote.display.target', JSON.stringify({{dataSaver:{json.dumps(kind == 'saver')}}}));
+          localStorage.setItem('tailremote.lastDisplay', 'pending');
+          window.testCase = {case};
+        """
+        hook = cdp.call("Page.addScriptToEvaluateOnNewDocument", {"source": source + setup}, session_id=session)
+        cdp.call("Page.navigate", {"url": f"http://127.0.0.1:{port}/display/target?case={case}"}, session_id=session)
+        wait_for(f"window.testCase === {case} && window.__trInitialStatus === null && !!deadline")
+        cdp.call("Page.removeScriptToEvaluateOnNewDocument", {"identifier": hook["identifier"]}, session_id=session)
+        if kind == 'virtual' or isinstance(rate, int) and rate >= 82:
+            if evaluate("modes.length || offers.length || localStorage.getItem('tailremote.lastDisplay') !== 'pending'"):
+                raise RuntimeError(f"{case}: selected before measurement")
+        if kind == 'switch':
+            evaluate(f"""window.__trInitialStatus = {json.dumps(status)};
+                history.pushState(null, '', '/display/low'); dispatchEvent(new PopStateEvent('popstate'))""")
+        if fps <= 60 and viewer:
+            wait_for("offers.length === 1")
+        evaluate(f"tick({viewer})" if viewer else "deadline()")
+        wait_for("offers.length >= 1")
+        time.sleep(0.15)
+        actual = evaluate("[offers, modes, streams, localStorage.getItem('tailremote.lastDisplay')]")
+        selected = 'low' if kind == 'switch' else 'target'
+        expected = [[[selected, fps, 3 if kind == 'saver' else None]],
+                    ['/api/displays/target/mode'] if kind == 'virtual' else [], [], selected]
+        if actual != expected:
+            raise RuntimeError(f"{case}: expected {expected}, got {actual}")
+
+
+def check_mode_fps(cdp: CDPClient, session: str, port: int) -> None:
+    def evaluate(js):
+        return cdp.evaluate(js, session)
+
+    def wait_for(js):
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            if evaluate(js):
+                return
+            time.sleep(0.02)
+        raise RuntimeError(f"{kind}: timed out waiting for {js}")
+
+    failures = []
+    for kind, before, after, expected in [
+        ('yielded', 120, 60, 60), ('retry', 60, 60, 60),
+        ('windows', 120, 60, 60), ('refresh', 60, 120, 90),
+        ('measuring', 60, 120, 90),
+        ('live', 60, 120, 90), ('pending', 60, 120, 90), ('down', 120, 60, 60),
+        ('pendingSame', 60, 60, 60), ('same', 90, 100, 90), ('saver', 60, 120, 30), ('stale', 60, 120, 60),
+    ]:
+        target = dict(id='mode', name='Mode', width=800, height=600, pixelWidth=800,
+                      pixelHeight=600, refreshRate=before, canRestore=True, isVirtual=False)
+        status = dict(MOCK_STATUS, codecs=['H264'], displays=[target, dict(target, id='other')])
+        if kind == 'windows':
+            status['platform'] = 'windows'
+        source = f"""
+          window.modeCase = '{kind}';
+          const statusData = window.__trInitialStatus = {json.dumps(status)};
+          localStorage.setItem('tailremote.display.mode', JSON.stringify({{dataSaver: modeCase === 'saver'}}));
+          const offers = [], streams = [], frames = [];
+          window.requestAnimationFrame = cb => frames.push(cb);
+          if (modeCase === 'measuring') {{
+            // Keep the 400 ms fallback from finishing measurement during the mode request.
+            const timer = window.setTimeout;
+            window.setTimeout = (cb, ms, ...args) => {{
+              if (ms !== 400) return timer(cb, ms, ...args);
+              window.setTimeout = timer;
+              return -1;
+            }};
+          }}
+          let connections = 0;
+          window.RTCPeerConnection = class extends RTCPeerConnection {{
+            constructor(config) {{ super(config); connections++; }}
+          }};
+          RTCPeerConnection.prototype.setRemoteDescription = async () => {{ window.answered = true; }};
+          const original = window.fetch;
+          window.fetch = (path, options) => {{
+            if (path.endsWith('/modes')) return Promise.resolve(Response.json([]));
+            if (path === '/api/status') return Promise.resolve(Response.json(window.refreshed
+              ? {{...statusData, displays:[refreshed]}} : statusData));
+            if (path === '/api/offer') {{
+              const {{displayID, fps}} = JSON.parse(options.body);
+              offers.push([displayID, fps]);
+              if (modeCase.startsWith('pending') && offers.length === 1) return new Promise(() => {{}});
+            }}
+            if (path.endsWith('/stream')) streams.push([path, JSON.parse(options.body).fps]);
+            if (path === '/api/displays/mode/mode') return new Promise(resolve => {{
+              window.finishMode = () => resolve(Response.json({{...statusData.displays[0],
+                width:1280, height:720, pixelWidth:1280, pixelHeight:720, canRestore:false, refreshRate:{after}}}));
+            }});
+            return original(path, options);
+          }};
+        """
+        hook = cdp.call("Page.addScriptToEvaluateOnNewDocument", {"source": source}, session_id=session)
+        cdp.call("Page.navigate", {"url": f"http://127.0.0.1:{port}/display/mode?{kind}"}, session_id=session)
+        wait_for(f"window.modeCase === '{kind}' && window.__trInitialStatus === null && frames.length")
+        cdp.call("Page.removeScriptToEvaluateOnNewDocument", {"identifier": hook["identifier"]}, session_id=session)
+        measure = "for (let i=1; i<=15; i++) frames.splice(0).forEach(cb => cb(i*1000/90))"
+        if kind != 'measuring':
+            evaluate(measure)
+        wait_for("offers.length" if kind.startswith('pending') else "window.answered")
+        if kind in ('yielded', 'retry'):
+            wait_for("!document.getElementById('sound').disabled")
+            evaluate("new BroadcastChannel('tailremote.sessions').postMessage({type:'claim', displayId:'mode'})")
+            wait_for("document.getElementById('sound').disabled")
+        if kind in ('refresh', 'yielded'):
+            evaluate(f"window.refreshed = {{...statusData.displays[0], refreshRate:{after}}}")
+        evaluate("document.getElementById('displayButton').click()")
+        if kind == 'yielded':
+            wait_for("JSON.parse(localStorage.getItem('tailremote.display.mode')).fps === 60")
+            if evaluate("[offers, streams, connections]") != [[['mode', 90]], [], 1]:
+                failures.append("passive refresh reclaimed the session")
+            continue
+        if kind == 'refresh':
+            wait_for("streams.length")
+            if evaluate("[offers, streams, connections]") != [[['mode', 60]], [['/api/sessions/smoke-1/stream', 90]], 1]:
+                failures.append("refresh sent incorrect stream settings")
+            continue
+        wait_for("!!document.querySelector('.modeHost [data-restore]')")
+        evaluate("window.box = document.querySelector('.modeHost fieldset'); box.querySelector('[data-restore]').click()")
+        wait_for("window.finishMode !== undefined")
+        initial = 30 if kind == 'saver' else min(before, 90)
+        wanted = [['mode', initial]]
+        if kind == 'stale':
+            evaluate("history.pushState(null, '', '/display/other'); dispatchEvent(new PopStateEvent('popstate'))")
+            wait_for("offers.length === 2")
+            wanted.append(['other', 60])
+        evaluate("finishMode()")
+        if kind == 'measuring':
+            # Restore disappears when the mode response has been rendered, before onChange completes.
+            wait_for("box.querySelector('[data-restore]').hidden")
+            if not evaluate("box.disabled && !streams.length && offers.length === 1"):
+                raise RuntimeError("mode settled before viewer measurement")
+            evaluate(measure)
+        wait_for("!box.disabled")
+        if kind in ('pending', 'windows', 'retry'):
+            wait_for("offers.length === 2")
+            wanted.append(['mode', expected])
+        updates = []
+        if kind in ('measuring', 'live', 'down'):
+            updates = [['/api/sessions/smoke-1/stream', expected]]
+            label = evaluate("document.querySelector('#qualityButton .btnLabel').textContent")
+            if label != f"{expected} fps":
+                failures.append(f"{kind}: expected quality label {expected} fps, got {label!r}")
+        actual = evaluate("[offers, streams, connections]")
+        if actual != [wanted, updates, len(wanted)]:
+            failures.append(f"{kind}: expected {[wanted, updates, len(wanted)]}, got {actual}")
+    if failures:
+        raise RuntimeError(' | '.join(failures))
+
+
 def main() -> int:
     start = time.monotonic()
     chrome_path = find_chrome()
@@ -660,6 +865,8 @@ def main() -> int:
 
             time.sleep(0.15)
 
+            check_offer_timing(cdp, session_id, port)
+            check_mode_fps(cdp, session_id, port)
             with diag.lock:
                 errors = (
                     [f"console.error: {e}" for e in diag.console_errors]

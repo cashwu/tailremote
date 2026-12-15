@@ -34,6 +34,10 @@ import {
   stopSession,
 } from './session.js';
 
+function fpsTier(hz) {
+  return hz >= 110 ? 120 : hz >= 82 ? 90 : 60;
+}
+
 function measureViewerHz() {
   return new Promise((resolve) => {
     let done = false;
@@ -57,7 +61,7 @@ function measureViewerHz() {
       deltas.sort((a, b) => a - b);
       const median = deltas[Math.floor(deltas.length / 2)];
       const hz = median > 0 ? 1000 / median : 60;
-      finish(hz >= 110 ? 120 : hz >= 82 ? 90 : 60);
+      finish(fpsTier(hz));
     };
     requestAnimationFrame(step);
   });
@@ -107,10 +111,13 @@ function startViewer() {
   const getSelectionGeneration = () => selectionGeneration;
   const isSelectionCurrent = (generation) => generation === selectionGeneration;
 
+  function hostFpsCap(screen) {
+    const hz = Number(screen?.refreshRate);
+    return Number.isFinite(hz) ? fpsTier(hz) : 60;
+  }
+
   function availableFps() {
-    const rawHost = Number(display?.refreshRate) || 60;
-    const hostHz = rawHost >= 110 ? 120 : rawHost >= 82 ? 90 : 60;
-    const cap = Math.min(hostHz, viewerHz);
+    const cap = Math.min(hostFpsCap(display), viewerHz);
     return [30, 60, 90, 120].filter((f) => f <= cap);
   }
   function streamMode(p = prefs) {
@@ -124,21 +131,6 @@ function startViewer() {
 
   const viewerHzReady = measureViewerHz().then((hz) => {
     viewerHz = hz;
-    if (display && prefs && !prefs.dataSaver) {
-      const nextFps = streamMode(prefs).fps;
-      if (nextFps > prefs.fps) {
-        prefs.fps = nextFps;
-        refreshBadges();
-        if (current?.id && current.pc?.connectionState === 'connected') {
-          api('/api/sessions/' + encodeURIComponent(current.id) + '/stream', 'POST', {
-            fps: nextFps,
-            updateBitrate: true,
-            maxBitrateMbps: null,
-          }).catch(() => {});
-        }
-      }
-    }
-    return hz;
   });
 
   const prefKey = () => 'tailremote.display.' + display.id;
@@ -339,8 +331,11 @@ function startViewer() {
 
   async function selectDisplay(next, push, generation = beginSelection(), matchViewer = true) {
     if (!isSelectionCurrent(generation)) return;
-    await viewerHzReady;
-    if (!isSelectionCurrent(generation)) return;
+    // A virtual mode change can raise the cap. A physical display capped at 60 fps fits every viewer tier.
+    if (next.isVirtual || hostFpsCap(next) > 60) {
+      await viewerHzReady;
+      if (!isSelectionCurrent(generation)) return;
+    }
     if (next.isVirtual && matchViewer && !phoneViewer) {
       const isWin = host.platform === 'windows';
       const dpr = Math.max(1, window.devicePixelRatio || 1);
@@ -590,6 +585,7 @@ function startViewer() {
     getCurrent,
     save,
     streamMode,
+    viewerHzReady,
     codecName,
     selectDisplay,
     beginSelection,
