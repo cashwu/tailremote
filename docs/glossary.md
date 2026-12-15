@@ -18,3 +18,4 @@
 | 切換瀏覽器 | 使用者從連線視窗主動交由預設瀏覽器開啟 | `NSWorkspace.open` | WV-T1，不自動觸發 |
 | 近期裝置名稱 | 原有探索流程用的裝置 ID 與名稱，跨次啟動保留 | `AppDelegate.recent`、`RecentDesktopNames` | WV-T1，不代表焦點 |
 | 視窗使用順序 | 每台裝置存活視窗的取得焦點順序，只留在記憶體 | `ViewerWindows` | WV-T1，與近期裝置名稱分開 |
+| SCTP 封包校驗 | CRC32C 計算時將位元組 8–11 視為零 | `sctp_packet_crc32c` | PF-T1，至少 12 bytes |

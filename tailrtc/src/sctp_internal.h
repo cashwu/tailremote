@@ -3,6 +3,10 @@
 
 #include "tailrtc_internal.h"
 
+int sctp_uses_hw_crc32c(void);
+/* Requires a complete common header (len >= 12). */
+uint32_t sctp_packet_crc32c(const uint8_t *pkt, size_t len);
+
 /* RFC 4960 chunk types */
 #define SCTP_CHUNK_DATA              0u
 #define SCTP_CHUNK_INIT              1u

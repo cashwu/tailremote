@@ -7,6 +7,30 @@
 #include <string.h>
 
 /* ---- CRC-32C (Castagnoli, reflected polynomial 0x82F63B78) ---- */
+#if defined(__APPLE__) && defined(__arm64__) && defined(__LP64__) && defined(__ARM_FEATURE_CRC32) && \
+    defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__ && \
+    !defined(TAILRTC_FORCE_SOFTWARE_CRC32C)
+#include <arm_acle.h>
+
+int sctp_uses_hw_crc32c(void) { return 1; }
+static void crc32c_prepare(void) {}
+
+static uint32_t crc32c_update(uint32_t crc, const uint8_t *data, size_t len)
+{
+    while (len >= 8) {
+        uint64_t word;
+        memcpy(&word, data, sizeof(word));
+        crc = __crc32cd(crc, word);
+        data += 8;
+        len -= 8;
+    }
+    for (size_t i = 0; i < len; ++i)
+        crc = __crc32cb(crc, data[i]);
+    return crc;
+}
+#else
+int sctp_uses_hw_crc32c(void) { return 0; }
+
 static uint32_t s_crc32c_table[256];
 static tailrtc_once_t s_crc32c_once = TAILRTC_ONCE_INIT;
 
@@ -21,6 +45,11 @@ static void crc32c_init_table(void)
     }
 }
 
+static void crc32c_prepare(void)
+{
+    tailrtc_once(&s_crc32c_once, crc32c_init_table);
+}
+
 static uint32_t crc32c_update(uint32_t crc, const uint8_t *data, size_t len)
 {
     for (size_t i = 0; i < len; i++) {
@@ -29,18 +58,20 @@ static uint32_t crc32c_update(uint32_t crc, const uint8_t *data, size_t len)
     return crc;
 }
 
+#endif
+
 uint32_t tailrtc_crc32c(const uint8_t *data, size_t len)
 {
-    tailrtc_once(&s_crc32c_once, crc32c_init_table);
+    crc32c_prepare();
     if (!data && len > 0) {
         return 0;
     }
     return ~crc32c_update(0xFFFFFFFFu, data, len);
 }
 
-static uint32_t sctp_packet_crc32c(const uint8_t *pkt, size_t len)
+uint32_t sctp_packet_crc32c(const uint8_t *pkt, size_t len)
 {
-    tailrtc_once(&s_crc32c_once, crc32c_init_table);
+    crc32c_prepare();
     static const uint8_t k_zero4[4] = {0, 0, 0, 0};
     uint32_t c = 0xFFFFFFFFu;
     c = crc32c_update(c, pkt, 8u);

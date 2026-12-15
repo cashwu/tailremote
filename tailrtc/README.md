@@ -69,6 +69,46 @@ for t in test_sdp test_stun test_rtp_packetizer test_dtls_srtp test_bwe test_sct
 done
 ```
 
+### SCTP CRC32C on Apple Silicon
+
+For each Debug and Release test build above, repeat in a separate build directory
+with `-DTAILRTC_FORCE_SOFTWARE_CRC32C=ON` to exercise the table fallback.
+Run `UBSAN_OPTIONS=halt_on_error=1 ctest --test-dir <build-dir> --output-on-failure`
+in both configurations. The override is private to the CMake test build.
+
+To compare the packet checksum paths from the repo root (Bash, minimal Mbed TLS
+already built), compile separate translation units without LTO. Each round varies
+the first byte and reports a sum of all checksums and nanoseconds per packet.
+
+```bash
+cd tailrtc
+out=$(mktemp -d)
+for mode in sw hw; do
+  flag=""
+  if [ "$mode" = sw ]; then flag=-DTAILRTC_FORCE_SOFTWARE_CRC32C=1; fi
+  clang -Oz $flag -Isrc -Iinclude -I.deps/mbedtls-min/include -Wl,-dead_strip \
+    src/sctp.c tests/bench_crc32c.c -o "$out/$mode" || exit 1
+  "$out/$mode" > "$out/$mode.txt" || exit 1
+done
+diff <(cut -d' ' -f1,2 "$out/sw.txt") <(cut -d' ' -f1,2 "$out/hw.txt") || exit 1
+for size in 48 128 1200; do
+  for mode in sw hw; do
+    echo "$size $mode $(awk -v n="$size" '$1==n {print $3}' "$out/$mode.txt" | sort -n | sed -n '5p') ns"
+  done
+done
+```
+
+Apple M2 Max, Apple Clang 21.0.0, `-Oz`, median of nine rounds per size.
+The matching sums also agreed with the original table implementation.
+These synthetic timings cover only the packet checksum, including the table
+initialization check on the software path. They do not predict connection latency.
+
+| Bytes | Table (ns) | Hardware (ns) | Speedup |
+| ---: | ---: | ---: | ---: |
+| 48 | 64.230 | 13.079 | 4.91× |
+| 128 | 230.543 | 16.186 | 14.24× |
+| 1200 | 2779.320 | 129.960 | 21.39× |
+
 ---
 
 <sub>

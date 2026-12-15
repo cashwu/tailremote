@@ -1,4 +1,4 @@
-#include "tailrtc_internal.h"
+#include "sctp_internal.h"
 #include "test_common.h"
 
 #include <stdlib.h>
@@ -162,8 +162,48 @@ static void pump_wires(tailrtc_sctp_t *a, wire_queue_t *a_to_b,
     }
 }
 
+static uint32_t reference_crc32c(const uint8_t *data, size_t len)
+{
+    uint32_t crc = 0xffffffffu;
+    for (size_t i = 0; i < len; ++i) {
+        crc ^= data[i];
+        for (int bit = 0; bit < 8; ++bit)
+            crc = (crc >> 1) ^ ((crc & 1u) ? 0x82f63b78u : 0u);
+    }
+    return ~crc;
+}
+
 static void test_crc32c(void)
 {
+#if defined(__APPLE__) && defined(__arm64__) && defined(__LP64__) && \
+    defined(__ARM_FEATURE_CRC32) && !defined(EXPECT_SOFTWARE_CRC32C)
+    CHECK(sctp_uses_hw_crc32c() == 1);
+#else
+    CHECK(sctp_uses_hw_crc32c() == 0);
+#endif
+    CHECK(tailrtc_crc32c(NULL, 0) == 0);
+    CHECK(tailrtc_crc32c(NULL, 1) == 0);
+
+    uint8_t original[1500], zeroed[1500];
+    for (size_t i = 0; i < sizeof(original); ++i) original[i] = (uint8_t)(31u * i + 7u);
+    memcpy(zeroed, original, sizeof(original));
+    memset(zeroed + 8, 0, 4);
+    for (size_t len = 12; len <= sizeof(original); ++len) {
+        uint32_t expected = reference_crc32c(zeroed, len);
+        uint32_t raw = reference_crc32c(original, len);
+        for (size_t offset = 0; offset < 8; ++offset) {
+            /* End at the allocation boundary so ASan detects tail overreads. */
+            uint8_t *base = malloc(len + offset);
+            CHECK(base != NULL);
+            uint8_t *pkt = base + offset;
+            memcpy(pkt, original, len);
+            CHECK(tailrtc_crc32c(pkt, len) == raw);
+            CHECK(sctp_packet_crc32c(pkt, len) == expected);
+            CHECK(memcmp(pkt, original, len) == 0);
+            free(base);
+        }
+    }
+
     /* RFC 3309 / Castagnoli standard check vector */
     const uint8_t vec[] = "123456789";
     uint32_t crc = tailrtc_crc32c(vec, 9u);
@@ -175,9 +215,10 @@ static void test_malformed_packets(tailrtc_sctp_t *srv)
 {
     uint64_t now = 1000ULL;
     /* Too short */
-    uint8_t tiny[8] = {0};
+    uint8_t tiny[15] = {0};
     CHECK(tailrtc_sctp_feed_packet(srv, NULL, 16, now) < 0);
-    CHECK(tailrtc_sctp_feed_packet(srv, tiny, sizeof(tiny), now) < 0);
+    for (size_t len = 0; len <= sizeof(tiny); ++len)
+        CHECK(tailrtc_sctp_feed_packet(srv, tiny, len, now) == -1);
 
     /* Bad CRC */
     uint8_t bad_crc[32];
@@ -1093,6 +1134,17 @@ int main(void)
     /* 1. 4-way handshake */
     uint64_t now_ms = 1000ULL;
     tailrtc_sctp_start(client, now_ms);
+    CHECK(c_to_s->head == 1);
+    pkt_slot_t init = c_to_s->pkts[0];
+    CHECK(init.len >= 16);
+    memset(init.data + 8, 0, 4);
+    uint32_t expected = reference_crc32c(init.data, init.len);
+    for (unsigned i = 0; i < 4; ++i)
+        CHECK(c_to_s->pkts[0].data[8 + i] == (uint8_t)(expected >> (8 * i)));
+    init = c_to_s->pkts[0];
+    init.data[init.len - 1] ^= 1;
+    CHECK(tailrtc_sctp_feed_packet(server, init.data, init.len, now_ms) == -2);
+    CHECK(s_to_c->head == 0);
     pump_wires(client, c_to_s, server, s_to_c, &now_ms, 10);
     CHECK(tailrtc_sctp_is_established(client) == 1);
     CHECK(tailrtc_sctp_is_established(server) == 1);
