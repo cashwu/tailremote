@@ -1,6 +1,6 @@
 # macOS 選單列常駐
 
-[待辦任務](task.md) · [術語表](glossary.md)
+[完成紀錄 MB-T1](task-done.md#macos-選單列常駐) · [術語表](glossary.md)
 
 ## 問題與成功條件
 

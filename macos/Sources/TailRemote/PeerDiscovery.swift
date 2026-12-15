@@ -82,11 +82,36 @@ enum PeerDiscovery {
         }
     }
 
-    private static func sortedPeers(_ peers: [DesktopPeer]) -> [DesktopPeer] {
-        peers.insertionSorted {
-            if $0.available != $1.available { return $0.available }
-            return $0.name.localizedStandardCompare($1.name) == .orderedAscending
+    static func accumulate(
+        _ peer: DesktopPeer, into peers: inout [DesktopPeer], onPartial: (([DesktopPeer]) -> Void)?
+    ) {
+        guard let onPartial else {
+            peers.append(peer)
+            return
         }
+
+        // Insert after equal peers to preserve task-group arrival order.
+        var low = 0
+        var high = peers.count
+        while low < high {
+            let mid = low + (high - low) / 2
+            if precedes(peer, peers[mid]) {
+                high = mid
+            } else {
+                low = mid + 1
+            }
+        }
+        peers.insert(peer, at: low)
+        if peer.available { onPartial(peers) }
+    }
+
+    private static func precedes(_ lhs: DesktopPeer, _ rhs: DesktopPeer) -> Bool {
+        if lhs.available != rhs.available { return lhs.available }
+        return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+    }
+
+    static func sortedPeers(_ peers: [DesktopPeer]) -> [DesktopPeer] {
+        peers.insertionSorted(by: precedes)
     }
 
     @inline(never)
@@ -246,10 +271,7 @@ enum PeerDiscovery {
             var peers: [DesktopPeer] = []
             for await peer in group {
                 if let peer {
-                    peers.append(peer)
-                    if peer.available, let onPartial {
-                        onPartial(sortedPeers(peers))
-                    }
+                    accumulate(peer, into: &peers, onPartial: onPartial)
                 }
             }
             return peers

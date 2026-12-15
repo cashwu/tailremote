@@ -36,6 +36,14 @@ swift test --package-path macos --filter 'MacPolicyTests|testAITroubleshootPromp
 
 用 `swift format lint --strict --configuration macos/.swift-format` 後接本次修改的 Swift 檔案路徑。需要本機 WebRTC 接收端時參考[測試框架建置方式](DEVELOPMENT.md#slim-webrtc-source-build-macos-benchmark--receiver-harness-only)。
 
+#### 探索快照基準
+
+```fish
+env BENCH_PEER_DISCOVERY=1 swift test --package-path macos -c release -Xswiftc -Osize --filter PeerDiscoveryTests
+```
+
+固定種子 42 亂序輸入全在線裝置。每組交替執行舊版逐次重排與目前的累積流程，各跑九輪。計入保留所有回呼快照和最終排序，排除網路、節點更新、快取與 UI。計時後逐一核對快照和最終清單。輸出依序為台數、是否提供回呼、兩者中位耗時（µs）與倍數。只比較局部成本，CI 不檢查時間門檻。
+
 ### Web
 
 ```fish
