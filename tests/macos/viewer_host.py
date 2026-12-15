@@ -24,11 +24,15 @@ class ViewerHost(ThreadingHTTPServer):
         self.resume = threading.Event()
         self.lock = threading.Lock()
         self.pages = []
+        self.failure_sent = False
+        self.focused = threading.Event()
         self.finish = threading.Event()
         self.checkpoint = None
         super().__init__(("127.0.0.1", 0), Handler)
 
     def verify(self):
+        if not self.failure_sent:
+            raise RuntimeError("initial 503 was not released by viewer focus")
         if self.checkpoint is None:
             raise RuntimeError("missing dual-stream checkpoint")
         pages, sessions, answered, deleted = self.checkpoint
@@ -41,7 +45,10 @@ class ViewerHost(ThreadingHTTPServer):
             raise RuntimeError("answer order or session retirement")
         if list(self.sessions.values())[2:] != ["two", "one"] or list(self.sessions)[2] not in self.deleted:
             raise RuntimeError("reopened display did not yield")
-        if self.pastes != [{"text": "viewer-test"}] or self.keys.count(["KeyV", 5, 1]) != 1:
+        matches = self.pastes == [{"text": "viewer-test"}]
+        synchronized = self.keys.count(["KeyV", 5, 1])
+        print("paste count", len(self.pastes), "fixture match", matches, "synchronized KeyV", synchronized)
+        if not matches or synchronized != 1:
             raise RuntimeError("paste was not synchronized")
         if any(key in ("KeyW", "KeyM", "KeyQ") for key, *_ in self.keys) or self.downloads != 3:
             raise RuntimeError("local shortcut escaped or missing transfer")
@@ -113,6 +120,9 @@ class Handler(SimpleHTTPRequestHandler):
         if self.path in ("/", "/display/two", "/display/one"):
             host.pages.append(self.path)
             if len(host.pages) == 1:
+                if not host.focused.wait(10):
+                    return self.reply(status=408)
+                host.failure_sent = True
                 return self.reply(b"Unavailable", status=503, mime="text/html")
             self.path = "/index.html"
         return super().do_GET()
@@ -121,7 +131,14 @@ class Handler(SimpleHTTPRequestHandler):
         host = self.server
         body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
         if self.path == "/sender-error":
-            print("WebRTC sender failed", body)
+            print("WebRTC sender failed")
+        if self.path == "/ice":
+            index, count, masked, state = json.loads(body)
+            if all(type(n) is int for n in (index, count, masked)) and state in (
+                    "new", "checking", "connected", "completed", "failed", "disconnected", "closed"):
+                print("sender", index, "candidates", count, "masked", masked, "ICE", state)
+        if self.path == "/focused":
+            host.focused.set()
         if self.path == "/checkpoint":
             host.checkpoint = (host.pages.copy(), host.sessions.copy(), host.answered.copy(), host.deleted.copy())
         if self.path == "/finish":
@@ -130,6 +147,7 @@ class Handler(SimpleHTTPRequestHandler):
             if len(host.sessions) >= 4:
                 return self.reply(status=503)
             data = json.loads(body)
+            print("offer candidates", data["sdp"].count("a=candidate:"))
             sid = uuid.uuid4().hex
             waiter = Queue()
             with host.lock:

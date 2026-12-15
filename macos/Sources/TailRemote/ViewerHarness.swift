@@ -46,13 +46,21 @@
 
         struct Failure: Error, CustomStringConvertible { let stage: String; var description: String { stage } }
 
-        @MainActor static func until(_ stage: String, _ check: () async throws -> Bool) async throws {
+        @MainActor static func until(
+            _ stage: @autoclosure () -> String, _ check: () async throws -> Bool
+        ) async throws {
             let deadline = ContinuousClock.now + .seconds(10)
             while try await !check() {
-                guard ContinuousClock.now < deadline else { throw Failure(stage: stage) }
+                guard ContinuousClock.now < deadline else {
+                    print(
+                        "active", NSApp.isActive, "key", NSApp.keyWindow != nil,
+                        "sheet", NSApp.keyWindow?.isSheet == true)
+                    fflush(stdout)
+                    throw Failure(stage: stage())
+                }
                 try await Task.sleep(for: .milliseconds(30))
             }
-            print("viewer", stage)
+            print("viewer", stage())
             fflush(stdout)
         }
 
@@ -97,6 +105,12 @@
             }
         }
 
+        // Bringing a window forward alone cannot make it key while the app is inactive.
+        @MainActor static func focus(_ window: NSWindow) {
+            NSApp.activate(ignoringOtherApps: true)
+            window.makeKeyAndOrderFront(nil)
+        }
+
         @MainActor static func run(_ app: AppDelegate) async throws {
             print("--ui-viewer isolated loopback", node.ID)
             let config = WKWebViewConfiguration()
@@ -119,12 +133,24 @@
             try await until("single focused window") { app.testViewers.count == 1 && app.testViewers[0].isKeyWindow }
             let first = app.testViewers[0]
             guard let one = first.contentView as? WKWebView else { throw Failure(stage: "web view") }
-            try await until("load failure") { first.attachedSheet != nil }
+            // A fast 503 can make the sheet key before we observe the parent window.
+            try await signal("focused")
+            try await until("load failure") { first.attachedSheet?.isKeyWindow == true }
             guard let progress = one.subviews.first(where: { $0.identifier?.rawValue == "viewer.connecting" })
             else { throw Failure(stage: "missing connection progress") }
             try await until("progress stopped after failure") { progress.isHidden }
             if let sheet = first.attachedSheet { first.endSheet(sheet) }
-            try await until("failure dismissed") { first.attachedSheet == nil && first.isKeyWindow }
+            // Programmatic dismissal lacks the foreground activation of a user click.
+            // Leave key-window selection to AppKit and keep the original deadline.
+            var activated = false
+            try await until("failure dismissed") {
+                guard first.attachedSheet == nil else { return false }
+                if !activated {
+                    activated = true
+                    NSApp.activate(ignoringOtherApps: true)
+                }
+                return first.isKeyWindow
+            }
             guard let button = first.titlebarAccessoryViewControllers.first?.view as? NSPopUpButton,
                 let menu = button.menu
             else { throw Failure(stage: "retry menu") }
@@ -146,7 +172,7 @@
                 }
             }
             guard model.peers.first?.viewing == false else { throw Failure(stage: "optimistic viewing") }
-            first.makeKeyAndOrderFront(nil)
+            focus(first)
             try await until("display source focused") { first.isKeyWindow && app.testViewers.first === first }
             _ = try await one.evaluateJavaScript(link + ".click()")
             try await until("display reuse") { second.isKeyWindow && app.testViewers.count == 2 }
@@ -170,6 +196,8 @@
             }
             try key(second, "m")
             try await until("minimized") { second.isMiniaturized }
+            // Activate for the synthetic menu action. The product must restore and select the viewer.
+            NSApp.activate(ignoringOtherApps: true)
             app.testMenuConnect()
             try await until("refocused") { second.isKeyWindow && !second.isMiniaturized }
             _ = try await two.evaluateJavaScript("document.querySelector('#stage').focus()")
@@ -206,8 +234,7 @@
             if let sheet = second.attachedSheet { second.endSheet(sheet) }
             try await until("conflict dismissed") { second.attachedSheet == nil }
             guard try Data(contentsOf: file) == Data("test-data".utf8) else { throw Failure(stage: "overwritten") }
-            NSApp.activate(ignoringOtherApps: true)
-            first.makeKeyAndOrderFront(nil)
+            focus(first)
             first.makeFirstResponder(one)
             print(
                 "focus check", NSApp.isActive, first.isKeyWindow, first.isMiniaturized, first.attachedSheet != nil,
@@ -220,9 +247,19 @@
             try key(first, "w")
             try await until("first window closed") { app.testViewers == [second] }
             try await until("one retired") { try await state("retired") == 1 }
-            let before = try await two.evaluateJavaScript(frames) as? Int ?? -1
-            try await until("two still streaming") { (try await two.evaluateJavaScript(frames) as? Int ?? -1) > before }
-            guard before > 0, app.testViewers == [second], model.peers.first?.viewing == false else {
+            // Playback counters can stall when WebKit is occluded. Sample only after
+            // bringing the surviving viewer forward, without reloading its session.
+            focus(second)
+            var before: Int?
+            var visible = false
+            try await until(visible ? "two still streaming" : "surviving viewer visible") {
+                visible = second.isKeyWindow && second.occlusionState.contains(.visible)
+                guard visible, let count = try await two.evaluateJavaScript(frames) as? Int else { return false }
+                if let before { return count > before }
+                before = count
+                return false
+            }
+            guard let before, before > 0, app.testViewers == [second], model.peers.first?.viewing == false else {
                 throw Failure(stage: "retirement or stale viewing")
             }
             print("viewer focus", second.title, "frames", before, "file", file.lastPathComponent)
@@ -295,7 +332,7 @@
                 link + ".closest('.displayRow').querySelector('.displayRowMain').click()")
             try await until("direct switch") { switching.url?.path == "/display/two" }
             try await until("old display yielded") { try await state("yielded") == 1 }
-            reopened.makeKeyAndOrderFront(nil)
+            focus(reopened)
             try await until("old display focused") { reopened.isKeyWindow }
             _ = try await page.evaluateJavaScript(link + ".click()")
             try await until("latest route wins") { takingOver.isKeyWindow && app.testViewers.count == 2 }

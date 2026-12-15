@@ -2,6 +2,12 @@ const peers = {};
 async function answer(index) {
   const {sid, display, sdp} = await (await fetch("/next/"+index)).json();
   const pc = peers[display] = new RTCPeerConnection({iceServers: []});
+  pc.oniceconnectionstatechange = () => report(pc.iceConnectionState);
+  function report(state) {
+    const candidates = pc.localDescription.sdp.split(/\r?\n/).filter(l => l.startsWith('a=candidate:'));
+    const masked = candidates.filter(l => l.includes('.local ')).length;
+    fetch('/ice', {method:'POST', body:JSON.stringify([index, candidates.length, masked, state])});
+  }
   pc.ondatachannel = ({channel}) => {
     if (channel.label !== 'input') return;
     pc.input = channel;
@@ -30,7 +36,12 @@ async function answer(index) {
   if (pc.iceGatheringState !== 'complete') await new Promise(resolve => {
     pc.onicegatheringstatechange = () => { if (pc.iceGatheringState === 'complete') resolve(); };
   });
-  return {sid, display, sdp:pc.localDescription.sdp};
+  report(pc.iceConnectionState);
+  // Both WebViews run on this Mac. Keep the sender's actual UDP port but
+  // avoid resolving WebKit's ephemeral mDNS name across isolated data stores.
+  const local = pc.localDescription.sdp.replace(
+    /^(a=candidate:\S+ \d+ udp \d+ )[^\s]+\.local( \d+ typ host\b)/gim, (_, prefix, suffix) => prefix + "127.0.0.1" + suffix);
+  return {sid, display, sdp:local};
 }
 Promise.all([answer(1), answer(2)]).then(async answers => {
   for (const id of ['two','one']) {
