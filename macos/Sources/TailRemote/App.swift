@@ -113,6 +113,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             do {
                 try await server.waitUntilListening()
                 Task {
+                    defer { observeDisplayChanges = true }
                     do { try await host.displays.restoreVirtual() } catch {
                         host.displayError = error.localizedDescription
                     }
@@ -123,6 +124,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             } catch {
                 startupError = error.localizedDescription
             }
+        }
+    }
+
+    private var observeDisplayChanges = false
+    private var displayCheck: Task<Void, Never>?
+
+    func applicationDidChangeScreenParameters(_ notification: Notification) {
+        guard observeDisplayChanges else { return }
+        displayCheck?.cancel()
+        displayCheck = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            guard let self, !Task.isCancelled else { return }
+            displayCheck = nil
+            do {
+                try await host.displays.ensureHeadlessDisplay()
+            } catch {
+                host.displayError = error.localizedDescription
+            }
+            mainWindow?.model.refreshLocal()
         }
     }
 

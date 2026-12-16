@@ -70,6 +70,7 @@ export function installPanels({
   getCurrent,
   save,
   streamMode,
+  availableFps,
   viewerHzReady,
   codecName,
   selectDisplay,
@@ -466,18 +467,20 @@ export function installPanels({
   $('qualityButton').onclick = () => {
     if (!openPanel(t('toolbar.stream'), $('qualityButton'))) return;
     const prefs = getPrefs();
-    segmentedField(
+    const fpsRow = selectField(
       content,
       t('panel.streamMode'),
       [
-        ['auto', t('panel.auto')],
+        ['auto', t('panel.automatic')],
+        ...availableFps().map(fps => [String(fps), fps + ' FPS']),
         ['saver', t('panel.dataSaver')],
       ],
-      prefs.dataSaver ? 'saver' : 'auto',
+      prefs.dataSaver ? 'saver' : prefs.manualFps ? String(prefs.fps) : 'auto',
       (value) => {
         const currentPrefs = getPrefs();
         if (!currentPrefs) return;
         currentPrefs.dataSaver = value === 'saver';
+        currentPrefs.manualFps = Number(value) || 0;
         const mode = streamMode(currentPrefs);
         currentPrefs.fps = mode.fps;
         save();
@@ -489,6 +492,7 @@ export function installPanels({
         });
       },
     );
+    fpsRow.querySelector('select').id = 'streamFps';
     content.append(el('p', t('panel.streamModeDesc'), 'sub'));
     segmentedField(
       content,

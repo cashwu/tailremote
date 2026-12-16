@@ -536,21 +536,27 @@ def check_offer_timing(cdp: CDPClient, session: str, port: int) -> None:
         (0, 120, 60, ''), ('bad', 120, 60, ''), (81, 120, 60, ''),
         (82, 120, 90, ''), (109, 120, 90, ''), (110, 120, 120, ''),
         (120, 90, 90, ''), (120, 0, 60, ''), (60, 120, 120, 'virtual'),
-        (120, 120, 60, 'switch'),
+        (120, 120, 60, 'switch'), (120, 60, 60, 'manual'), (60, 60, 60, 'limited'),
+        (120, 60, 120, 'saved'), (60, 60, 60, 'saved'), (120, 120, 120, 'headless'),
     ]):
         target = dict(id='target', name='Target', width=321, height=180, isVirtual=kind == 'virtual')
         if rate is not None:
             target['refreshRate'] = rate
         status = dict(MOCK_STATUS, codecs=['H264'], displays=[target, dict(target, id='low', refreshRate=60)])
+        route = 'display/target'
+        if kind == 'headless':
+            route = ''
+            target['isVirtual'] = True
+            status['displays'][1].update(id='pending', primary=True, isPlaceholder=True)
         setup = f"""
           const target = {json.dumps(target)};
           window.__trInitialStatus = {json.dumps(status)};
-          localStorage.setItem('tailremote.display.target', JSON.stringify({{dataSaver:{json.dumps(kind == 'saver')}}}));
+          localStorage.setItem('tailremote.display.target', JSON.stringify({{dataSaver:{json.dumps(kind == 'saver')}, manualFps:{120 if kind == 'saved' else 0}}}));
           localStorage.setItem('tailremote.lastDisplay', 'pending');
           window.testCase = {case};
         """
         hook = cdp.call("Page.addScriptToEvaluateOnNewDocument", {"source": source + setup}, session_id=session)
-        cdp.call("Page.navigate", {"url": f"http://127.0.0.1:{port}/display/target?case={case}"}, session_id=session)
+        cdp.call("Page.navigate", {"url": f"http://127.0.0.1:{port}/{route}?case={case}"}, session_id=session)
         wait_for(f"window.testCase === {case} && window.__trInitialStatus === null && !!deadline")
         cdp.call("Page.removeScriptToEvaluateOnNewDocument", {"identifier": hook["identifier"]}, session_id=session)
         if kind == 'virtual' or isinstance(rate, int) and rate >= 82:
@@ -559,7 +565,7 @@ def check_offer_timing(cdp: CDPClient, session: str, port: int) -> None:
         if kind == 'switch':
             evaluate(f"""window.__trInitialStatus = {json.dumps(status)};
                 history.pushState(null, '', '/display/low'); dispatchEvent(new PopStateEvent('popstate'))""")
-        if fps <= 60 and viewer:
+        if fps <= 60 and viewer and kind != 'manual':
             wait_for("offers.length === 1")
         evaluate(f"tick({viewer})" if viewer else "deadline()")
         wait_for("offers.length >= 1")
@@ -567,9 +573,28 @@ def check_offer_timing(cdp: CDPClient, session: str, port: int) -> None:
         actual = evaluate("[offers, modes, streams, localStorage.getItem('tailremote.lastDisplay')]")
         selected = 'low' if kind == 'switch' else 'target'
         expected = [[[selected, fps, 3 if kind == 'saver' else None]],
-                    ['/api/displays/target/mode'] if kind == 'virtual' else [], [], selected]
+                    ['/api/displays/target/mode'] if kind in ('virtual', 'headless') else [], [], selected]
         if actual != expected:
             raise RuntimeError(f"{case}: expected {expected}, got {actual}")
+
+        if kind in ('manual', 'limited'):
+            evaluate("document.getElementById('qualityButton').click()")
+            choices = evaluate("Array.from(document.querySelectorAll('#streamFps option'), o => o.value)")
+            expected = ['auto', '30', '60'] + (['90', '120'] if kind == 'manual' else []) + ['saver']
+            if choices != expected:
+                raise RuntimeError(f"{kind}: unexpected FPS choices {choices}")
+        if kind == 'manual':
+            for index, (value, target_fps, bitrate) in enumerate([
+                ('120', 120, None), ('90', 90, None), ('30', 30, None), ('saver', 30, 3), ('auto', 60, None)
+            ]):
+                evaluate(f"streamFps.value = '{value}'; streamFps.dispatchEvent(new Event('change'))")
+                wait_for(f"streams.length === {index + 1}")
+                saved = evaluate("JSON.parse(localStorage.getItem('tailremote.display.target')).manualFps")
+                if saved != (int(value) if value.isdigit() else 0):
+                    raise RuntimeError(f"{value}: unexpected saved FPS {saved}")
+                update = evaluate("JSON.parse(streams.at(-1))")
+                if update != dict(fps=target_fps, updateBitrate=True, maxBitrateMbps=bitrate):
+                    raise RuntimeError(f"{value}: unexpected stream update {update}")
 
 
 def check_mode_fps(cdp: CDPClient, session: str, port: int) -> None:

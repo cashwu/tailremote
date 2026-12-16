@@ -55,6 +55,7 @@ final class PlatformDisplays {
     private var monitor: TVVirtualMonitor?
     private var configuringVirtual = false
     private var settings = Settings()
+    private var attemptedHeadlessDisplay = false
 
     init(settingsURL: URL? = nil) {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -72,7 +73,33 @@ final class PlatformDisplays {
     func restoreVirtual() async throws {
         if let spec = try loadSavedVirtualSpec() {
             try await apply(spec)
+        } else {
+            try await ensureHeadlessDisplay()
         }
+    }
+
+    static func isPlaceholder(builtIn: Bool, vendor: UInt32, model: UInt32) -> Bool {
+        // WindowServer can publish an "unkn"/"virt" display even without a monitor.
+        !builtIn && vendor == 0x756E6B6E && model == 0x76697274
+    }
+
+    private func isPlaceholder(_ id: CGDirectDisplayID) -> Bool {
+        Self.isPlaceholder(
+            builtIn: CGDisplayIsBuiltin(id) != 0, vendor: CGDisplayVendorNumber(id), model: CGDisplayModelNumber(id)
+        )
+    }
+
+    func ensureHeadlessDisplay() async throws {
+        guard monitor == nil, !configuringVirtual, settings.virtualDisplay == nil else { return }
+        guard let ids = tryOnlineDisplays() else { return }
+        guard ids.allSatisfy(isPlaceholder) else {
+            attemptedHeadlessDisplay = false
+            return
+        }
+        // Applying a mode and removing it both generate screen-change notifications.
+        guard !attemptedHeadlessDisplay else { return }
+        attemptedHeadlessDisplay = true
+        try await apply(VirtualSpec(width: 1920, height: 1080, hiDPI: false))
     }
 
     func setVirtual(width: Int, height: Int, hiDPI: Bool) async throws {
@@ -92,7 +119,12 @@ final class PlatformDisplays {
         next.originalModes?["virtual"] = nil
         next.appliedModes?["virtual"] = nil
         try save(next)
+        attemptedHeadlessDisplay = true
         monitor = nil
+    }
+
+    static func applyVirtualMode(_ apply: (Int) -> Bool) -> Bool {
+        apply(120) || apply(60)
     }
 
     @inline(never)
@@ -119,7 +151,12 @@ final class PlatformDisplays {
         }
         let origin = monitor.map { CGDisplayBounds($0.displayID).origin } ?? CGPoint(x: rightEdge, y: 0)
         guard let display = monitor ?? TVVirtualMonitor(name: "TailRemote Display"),
-              display.configure(width: UInt(spec.width), height: UInt(spec.height), hiDPI: spec.hiDPI) else {
+            Self.applyVirtualMode({ rate in
+                display.configure(
+                    width: UInt(spec.width), height: UInt(spec.height), hiDPI: spec.hiDPI, refreshRate: CGFloat(rate)
+                )
+            })
+        else {
             throw PlatformError("macOS could not activate the requested virtual display mode.")
         }
         return (display, bounds, savedModes, origin)
@@ -130,7 +167,7 @@ final class PlatformDisplays {
         var config: CGDisplayConfigRef?
         guard CGBeginDisplayConfiguration(&config) == .success else { throw PlatformError("Cannot configure displays.") }
         // A mirrored secondary is online but absent from NSScreen.screens.
-        for other in onlineDisplays() where CGDisplayMirrorsDisplay(other) == id {
+        for other in tryOnlineDisplays() ?? [] where CGDisplayMirrorsDisplay(other) == id {
             CGConfigureDisplayMirrorOfDisplay(config, other, kCGNullDirectDisplay)
             if let position = bounds[other]?.origin {
                 CGConfigureDisplayOrigin(config, other, Int32(position.x), Int32(position.y))
@@ -192,11 +229,11 @@ final class PlatformDisplays {
         monitor = display
     }
 
-    private func onlineDisplays() -> [CGDirectDisplayID] {
+    private func tryOnlineDisplays() -> [CGDirectDisplayID]? {
         var count: UInt32 = 0
-        guard CGGetOnlineDisplayList(0, nil, &count) == .success else { return [] }
+        guard CGGetOnlineDisplayList(0, nil, &count) == .success else { return nil }
         var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))
-        guard CGGetOnlineDisplayList(count, &ids, &count) == .success else { return [] }
+        guard CGGetOnlineDisplayList(count, &ids, &count) == .success else { return nil }
         return Array(ids.prefix(Int(count)))
     }
 
@@ -345,6 +382,7 @@ final class PlatformDisplays {
             "primary": id == CGMainDisplayID(), "isVirtual": virtual,
             "canRestore": settings.originalModes?[key].map { !$0.matches(mode) } ?? false,
         ]
+        if isPlaceholder(id) { info["isPlaceholder"] = true }
         if !virtual {
             info["modes"] = PlatformDisplayMode.compatibleModes(on: id, current: mode)
         }

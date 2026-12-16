@@ -67,9 +67,11 @@ function measureViewerHz() {
   });
 }
 
+const FPS_TIERS = [30, 60, 90, 120];
 const DEFAULTS = {
   codec: 'auto',
   dataSaver: false,
+  manualFps: 0,
   audio: true,
   touch: 'trackpad',
   view: 'fit',
@@ -117,14 +119,15 @@ function startViewer() {
   }
 
   function availableFps() {
-    const cap = Math.min(hostFpsCap(display), viewerHz);
-    return [30, 60, 90, 120].filter((f) => f <= cap);
+    const cap = hostFpsCap(display);
+    return FPS_TIERS.filter((f) => f <= cap);
   }
   function streamMode(p = prefs) {
     const dataSaver = Boolean(p?.dataSaver);
-    const tiers = availableFps();
+    const cap = hostFpsCap(display);
+    const target = p?.manualFps || viewerHz;
     return {
-      fps: dataSaver ? 30 : tiers[tiers.length - 1] || 60,
+      fps: dataSaver ? 30 : Math.min(target, cap),
       maxBitrateMbps: dataSaver ? 3 : null,
     };
   }
@@ -304,6 +307,9 @@ function startViewer() {
           : null;
       const id = routeID ?? localStorage.getItem('tailremote.lastDisplay');
       let next = host.displays.find((d) => d.id === id);
+      if (!routeID && (!next || next.isPlaceholder) && host.displays.every(d => d.isVirtual || d.isPlaceholder)) {
+        next = host.displays.find(d => d.isVirtual) ?? next;
+      }
       const fellBackFromRoute = Boolean(routeID && !next);
       next ??= host.displays.find((d) => d.primary) || host.displays[0];
       if (!host.screenRecording && host.platform === 'macos')
@@ -372,6 +378,7 @@ function startViewer() {
     } else {
       prefs.dataSaver = Boolean(prefs.dataSaver);
     }
+    if (!FPS_TIERS.includes(prefs.manualFps)) prefs.manualFps = 0;
     prefs.fps = streamMode(prefs).fps;
     const hostCodecs = Array.isArray(host.codecs) ? host.codecs : [];
     if (prefs.codec !== 'auto' && !hostCodecs.includes(prefs.codec)) prefs.codec = 'auto';
@@ -509,6 +516,7 @@ function startViewer() {
     resetStartupRecovery();
     prefs.codec = 'H264';
     prefs.dataSaver = true;
+    prefs.manualFps = 0;
     prefs.fps = streamMode(prefs).fps;
     save();
     refreshBadges();
@@ -585,6 +593,7 @@ function startViewer() {
     getCurrent,
     save,
     streamMode,
+    availableFps,
     viewerHzReady,
     codecName,
     selectDisplay,

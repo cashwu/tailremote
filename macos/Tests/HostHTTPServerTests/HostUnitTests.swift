@@ -2076,3 +2076,28 @@ final class DropTargetTests: XCTestCase {
         XCTAssertFalse(PlatformDisplayMode.isRefreshRateCompatible(30, with: 0))
     }
 }
+
+final class VirtualDisplayTests: XCTestCase {
+    @MainActor
+    func testVirtualRefreshRateFallback() {
+        for accepted in [120, 60, 0] {
+            var attempts: [Int] = []
+            let success = PlatformDisplays.applyVirtualMode { rate in
+                attempts.append(rate)
+                return rate == accepted
+            }
+            XCTAssertEqual(success, accepted != 0)
+            XCTAssertEqual(attempts, accepted == 120 ? [120] : [120, 60])
+        }
+    }
+}
+
+extension VirtualDisplayTests {
+    @MainActor
+    func testHeadlessDisplayDetection() {
+        XCTAssertTrue(PlatformDisplays.isPlaceholder(builtIn: false, vendor: 0x756E6B6E, model: 0x76697274))
+        XCTAssertFalse(PlatformDisplays.isPlaceholder(builtIn: true, vendor: 0x756E6B6E, model: 0x76697274))
+        XCTAssertFalse(PlatformDisplays.isPlaceholder(builtIn: false, vendor: 0x756E6B6E, model: 0x717))
+        XCTAssertFalse(PlatformDisplays.isPlaceholder(builtIn: false, vendor: 0x5456, model: 1))
+    }
+}
