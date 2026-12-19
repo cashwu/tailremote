@@ -47,6 +47,19 @@ struct ViewerSource: Equatable {
         return id
     }
 
+    /// The address of a display, or nil when `display(_:)` would not read the same ID back.
+    func url(display id: String) -> URL? {
+        // The characters that encodeURIComponent keeps, so the remote page builds the same path.
+        let unreserved = CharacterSet(
+            charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()")
+        guard let segment = id.addingPercentEncoding(withAllowedCharacters: unreserved),
+            var parts = URLComponents(url: root, resolvingAgainstBaseURL: true)
+        else { return nil }
+        parts.percentEncodedPath = "/display/" + segment
+        guard let url = parts.url, display(url) == id else { return nil }
+        return url
+    }
+
     func acceptsPage(_ response: URLResponse) -> Bool {
         guard let http = response as? HTTPURLResponse, let url = http.url else { return false }
         return page(url) && http.value(forHTTPHeaderField: "Content-Disposition") == nil

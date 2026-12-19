@@ -38,9 +38,11 @@ final class PeerDiscoveryTests: XCTestCase {
     func testSnapshotsAndFinalOrder() {
         let names = ["Mac 10", "Mac 2", "Mac 2", "mac 2", "Ｍａｃ ２", "工作室", "客廳", "Mac 2"]
         let online = names.enumerated().map {
-            DesktopPeer(id: String($0.offset), name: $0.element, available: true, viewing: $0.offset.isMultiple(of: 2))
+            DesktopPeer(
+                id: String($0.offset), name: $0.element, os: "macOS", available: true,
+                viewing: $0.offset.isMultiple(of: 2))
         }
-        let offline = online.map { DesktopPeer(id: "off-" + $0.id, name: $0.name, available: false) }
+        let offline = online.map { DesktopPeer(id: "off-" + $0.id, name: $0.name, os: "macOS", available: false) }
         let mixed = zip(offline, online).flatMap { [$0, $1] }
         let cases = [
             [], [online[0]], [offline[0]], online, Array(referenceOrder(online).reversed()), offline,
@@ -62,8 +64,8 @@ final class PeerDiscoveryTests: XCTestCase {
     func testBackgroundKeepsArrivalOrderUntilFinalSort() {
         var peers: [DesktopPeer] = []
         let input = [
-            DesktopPeer(id: "1", name: "Z", available: false),
-            DesktopPeer(id: "2", name: "A", available: true),
+            DesktopPeer(id: "1", name: "Z", os: "macOS", available: false),
+            DesktopPeer(id: "2", name: "A", os: "macOS", available: true),
         ]
         for peer in input {
             PeerDiscovery.accumulate(peer, into: &peers, onPartial: nil)
@@ -74,7 +76,7 @@ final class PeerDiscoveryTests: XCTestCase {
     func testDiscoveryBenchmark() {
         guard ProcessInfo.processInfo.environment["BENCH_PEER_DISCOVERY"] == "1" else { return }
         for size in [2, 10, 20, 50, 100] {
-            var input = (0..<size).map { DesktopPeer(id: String($0), name: "Mac \($0)", available: true) }
+            var input = (0..<size).map { DesktopPeer(id: String($0), name: "Mac \($0)", os: "macOS", available: true) }
             var seed: UInt64 = 42
             for i in (1..<size).reversed() {
                 seed = seed &* 6_364_136_223_846_793_005 &+ 1

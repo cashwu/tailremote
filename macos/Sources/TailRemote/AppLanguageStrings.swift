@@ -59,6 +59,10 @@ extension AppLanguage {
         alert.quitMessage
         menu.quitBlocked
         alert.cancel
+        alert.noPhysicalDisplay
+        alert.noPhysicalDisplayHelp
+        alert.needsUpdate
+        alert.needsUpdateHelp
         status.connected
         status.ready
         status.setupNeeded
@@ -100,6 +104,9 @@ extension AppLanguage {
         devices.online
         devices.offline
         devices.connect
+        devices.connectOptions
+        devices.connectOriginal
+        devices.connectVirtual
         devices.connected
         devices.show
         footer.remoteUnlock
@@ -150,6 +157,10 @@ extension AppLanguage {
             Quitting will disconnect all remote sessions.
             Can’t quit while a remote session is connected.
             Cancel
+            {name} has no physical display
+            Connect with the virtual display instead.
+            Update TailRemote on {name} first
+            Its version cannot create a virtual display for a single connection.
             {count} connected
             Ready
             Setup needed
@@ -191,6 +202,9 @@ extension AppLanguage {
             Online
             Offline
             Connect
+            Choose a display
+            Connect with the original display
+            Connect with a virtual display
             Connected
             Show
             Remote unlock
@@ -240,6 +254,10 @@ extension AppLanguage {
             結束將中斷所有遠端連線。
             遠端連線中無法結束。
             取消
+            {name} 沒有實體螢幕
+            可以改用虛擬螢幕連線。
+            請先更新 {name} 的 TailRemote
+            它的版本還不能為單次連線建立虛擬螢幕。
             {count} 個已連線
             就緒
             待授權
@@ -281,6 +299,9 @@ extension AppLanguage {
             線上
             離線
             連線
+            選擇螢幕
+            用原本的螢幕連線
+            用虛擬螢幕連線
             已連線
             切換
             遠端解鎖

@@ -43,7 +43,14 @@ async function answer(index) {
     /^(a=candidate:\S+ \d+ udp \d+ )[^\s]+\.local( \d+ typ host\b)/gim, (_, prefix, suffix) => prefix + "127.0.0.1" + suffix);
   return {sid, display, sdp:local};
 }
-Promise.all([answer(1), answer(2)]).then(async answers => {
+async function answerInOrder() {
+  for (let index = 1; ; index++) {
+    const {sid, sdp} = await answer(index);
+    await fetch('/answer/'+sid, {method:'POST', body:sdp});
+  }
+}
+if (globalThis.inOrder) answerInOrder().catch(error => fetch("/sender-error",{method:"POST",body:String(error)}));
+else Promise.all([answer(1), answer(2)]).then(async answers => {
   for (const id of ['two','one']) {
     const {sid, sdp} = answers.find(a => a.display === id);
     await fetch('/answer/'+sid, {method:'POST', body:sdp});

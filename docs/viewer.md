@@ -15,7 +15,7 @@ MacBook Pro 從主視窗或選單列連 MacMini，現行程式優先啟動 Chrom
 
 ## 行為
 
-1. 同一裝置的「連線」「顯示」和選單列項目共用入口。優先帶回最近使用且未關閉的連線視窗，解除最小化、取得焦點，不重新載入。沒有才建立。連按、交錯點擊或兩個同名裝置都依 ID 處理。外部視窗即使存在也不接管。
+1. 同一裝置的「連線」「切換」和選單列項目共用入口。優先帶回最近使用且未關閉的連線視窗，解除最小化、取得焦點，不重新載入。沒有才建立。連按、交錯點擊或兩個同名裝置都依 ID 處理。外部視窗即使存在也不接管。
 2. 另開顯示器依裝置和顯示器 ID 找視窗，含載入中的目標。找到就帶回，沒有才新增。直接切換保留網頁的同顯示器讓位機制。偏好沿用網頁的網站隔離與儲存方式。
 3. 紅鈕、⌘W 關閉該連線。黃鈕、⌘M 原生最小化保留連線，接受連線視窗可能出現 Dock 縮圖。主視窗照舊收起，App 全程 .accessory。⌘Q 不結束、不彈框。連線視窗在網頁處理前攔截單獨的 ⌘W、⌘M、⌘Q，含 Caps Lock，主鍵按下與放開都不轉送，不留下修飾鍵。⌘H、⌘反引號、⌃⌘F 不另攔截，遵循系統及 WebKit。支援原生和網頁全螢幕，Esc 優先退出網頁全螢幕。其餘鍵鼠遵循系統和網頁，保留手動貼上。背景剪貼簿寫入被拒時沿用網頁手動複製，不提供原生讀寫橋接。
 4. 連線視窗標題列的「⋯」選單提供「重試」與「用預設瀏覽器開啟」，載入失敗、影音失敗也可用，原生全螢幕時移至頂端叫回標題列，網頁全螢幕先按 Esc 再操作，不在遠端畫面覆蓋新控制項。網站內既有重連流程保留。僅系統接受外開後才關閉來源視窗，不表示外部已連線。拒絕時保留並提示。
@@ -34,7 +34,7 @@ MacBook Pro 從主視窗或選單列連 MacMini，現行程式優先啟動 Chrom
 
 同一 Swift 目標內新增主執行緒管理的 `ViewerWindows`。AppDelegate 持有一份，負責連線視窗存活、最近使用順序、載入中的目標、導覽、傳輸和關閉清理。呼叫端不持有 WKWebView，也不另存視窗對照表。
 
-- `MainWindow.swift` → `HubViewModel.connect(to:)` → `onOpenPeer` 和 `openDesktop(_:)` → `AppDelegate.openPeer(id:fallbackTitle:)` 皆使用 `try await viewerWindows.open(peerID: id, fallbackTitle: title)`。介面為 `open(peerID: String, fallbackTitle: String) async throws -> Void`。完成表示已顯示或聚焦，節點驗證或建立失敗拋錯。沿用 AppDelegate.openingPeerIDs 同步 HubViewModel.connectingPeerIDs 管理入口忙碌，所有返回路徑解除。建立前重新查重。開窗或聚焦成功由 AppDelegate 依現有 peers 名稱（無則 fallbackTitle）更新近期裝置名稱。視窗使用順序僅由 ViewerWindows 維護，關窗移除。
+- `MainWindow.swift` → `HubViewModel.connect(to:display:)` → `onOpenPeer` 和 `openDesktop(_:)` → `AppDelegate.openPeer(id:fallbackTitle:display:)` 皆使用 `try await viewerWindows.open(peerID: id, fallbackTitle: title, display: display)`，選單列的 `openDesktop(_:)` 不傳 `display`。介面為 `open(peerID: String, fallbackTitle: String, display: ViewerDisplay? = nil) async throws -> Void`。省略 `display` 時照本節的規則開啟或聚焦。主視窗的連線選單會傳入 `.original` 或 `.virtual`，先向已核對的裝置查詢或建立螢幕，再聚焦看該螢幕的視窗或另開，規則見[虛擬螢幕計畫 R4](virtual-display.md#r4-連線選單)。完成表示已顯示或聚焦，節點驗證或建立失敗拋錯。沿用 AppDelegate.openingPeerIDs 同步 HubViewModel.connectingPeerIDs 管理入口忙碌，所有返回路徑解除。建立前重新查重。開窗或聚焦成功由 AppDelegate 依現有 peers 名稱（無則 fallbackTitle）更新近期裝置名稱。視窗使用順序僅由 ViewerWindows 維護，關窗移除。
 - 另開顯示器、重試與切換瀏覽器由同一管理者處理，不讓 AppDelegate 逐步協調。確認退出後由 `applicationWillTerminate` 呼叫 `viewerWindows.closeAll()` 同步撤銷本機資源，取消退出不呼叫。關窗先移除可重用資格，停止輸入及傳輸，明確卸載網頁並釋放。保留到卸載完成或失敗，程序失效及逾時也要釋放。不可單靠 orderOut 或 ARC。沿用網頁 pagehide → retireOnPageHide → 關閉 peer connection 和盡力 DELETE 自己的 session，退出或網路中斷不保證送達，不以來源 IP 批次斷線。
 - 移除 App.swift 的 `resolveViewerAppModeTarget`、Chrome 清單、外部標題與 AX 選單搜尋、`openViewerURL` 舊路徑及純供其使用的輔助程式。更新 HostUnitTests.swift 中五個 ViewerBrowserSelectionTests，改驗新行為。不以開窗推測觀看狀態，移除 openPeer 的樂觀寫入、冷卻等待和單次探測。用以下既有探索更新，避免再加一條呼叫鏈。
 - 主視窗可見時由 HubViewModel.refreshPeers 的完整探索取得 true 和 false（開窗、回焦與既有 8 秒背景輪詢）。以串流建立後下一輪成功取得該裝置 /api/device 為更新點，網路失敗或沒有有效回報不捏造狀態。收起時不額外輪詢。只開選單且 hubModel 為 nil 時沿用選單探索，主視窗之後首次顯示仍完整探索。遠端觀看狀態由 HubViewModel.peers 經 onPeersUpdated 同步給 AppDelegate，選單自行探索不回寫主視窗。保留 refreshViewingPeers 對已觀看者的快速確認，不靠它發現新串流。完整探索與快速確認以裝置 ID 和同一來源區分，較早開始的結果不得覆蓋較新已採用結果，含部分探索回呼。沿用並檢查 viewingEpoch、reconcileViewing、setPeerViewing 的時序。其他觀看者仍在時不因本機關窗清為 false。
@@ -43,7 +43,7 @@ MacBook Pro 從主視窗或選單列連 MacMini，現行程式優先啟動 Chrom
 ### I2 既有網頁契約與本機限制
 
 - 由 `TSAccess.peers()` 取得 `TSAccess.Node.ID`、`Online`、`url`。核對 URL 與該節點 DNSName，使用 HTTPS 與 TSAccess.remotePort（目前 7443），不接受任意主機、帳密、IP、不同連接埠或降級。不忽略憑證錯誤，不改 ATS。限制主文件、新視窗和下載各自的請求與回應，不把導覽委派當成子資源防火牆。不授予相機、麥克風或原生檔案系統能力。
-- 依 web/app.js 的根路徑與 `/display/<encodeURIComponent(id)>` 契約，同一合法網址可 reload，401 的網頁內提示不授權新來源。依實際 URL 追蹤 history 和完整載入。只接受有效的單一編碼段，解碼一次，拒絕空白 ID、相對路徑跳脫、分隔符或畸形編碼。web/panels.js 的使用者連結（target=_blank、noopener）轉成另開顯示器，取消原彈窗，其他彈窗拒絕。web/display-mode.js 的同來源顯示器導覽可用。內部卸載空白頁不能當作產品導覽。web/session.js 的 BroadcastChannel 讓位與 WebRTC 重連不另做原生副本。
+- 依 web/app.js 的根路徑與 `/display/<encodeURIComponent(id)>` 契約，同一合法網址可 reload，401 的網頁內提示不授權新來源。依實際 URL 追蹤 history 和完整載入。由顯示器 ID 產生網址時用 `ViewerSource.url(display:)`，結果必須能解析回相同 ID 才開啟。只接受有效的單一編碼段，解碼一次，拒絕空白 ID、相對路徑跳脫、分隔符或畸形編碼。web/panels.js 的使用者連結（target=_blank、noopener）轉成另開顯示器，取消原彈窗，其他彈窗拒絕。web/display-mode.js 的同來源顯示器導覽可用。內部卸載空白頁不能當作產品導覽。web/session.js 的 BroadcastChannel 讓位與 WebRTC 重連不另做原生副本。
 - 使用 App 自有持久網站資料，依來源沿用 localStorage 的 tailremote.lastDisplay、tailremote.display.* 等偏好和網頁的幀率調整。web/input.js、web/transfer.js 繼續處理輸入與剪貼簿。連線視窗先交由 WebKit 處理 ⌘V。若 WebKit 未消化快捷鍵，且焦點仍在該網頁、未開面板，透過標準 responder 的 paste: 觸發一次原生貼上。不得重送 keyDown，以免 AppKit 與 WebKit 遞迴轉送。網頁仍使用原有 paste 事件及 80 ms 逾時後的 navigator.clipboard 備援。只將該來源 `/api/files/download?token=…` 的既有下載操作交給 WKDownload 及儲存面板，不記錄 token、不讓網頁指定路徑，不靜默開檔。選好目標後使用尚不存在的暫存檔，完成才無覆寫地移入目標。上傳保留網頁原有的使用者選擇，不提供任意讀檔。
 - 以 repo 的 web/app.js、panels.js、display-mode.js、transfer.js 為路徑與輸入來源，測試由實際頁面產生連結及下載，不另建第二份協定。接受依賴現有遠端網頁，換取舊主機無須部署新 JS 橋接。若現有頁面無法滿足必要操作，停下確認跨版本策略。無新增 HTTP、事件、資料庫、設定鍵、共用格式或 CLI 介面。
 
@@ -57,6 +57,7 @@ macos-26 runner 尚未實測。發行工作須檢查桌面、WebRTC、canvas.cap
 ### I4 隔離測試
 
 - tests/macos 的 Python 標準庫測試主機以隨機 loopback 埠供應打包 Web 資源，模擬兩個顯示器、/api/status、/api/device、/api/offer、session 更新、統計、DELETE 與檔案端點。Python 負責信令和記錄，不負責編解碼。測試限定的 JS 對端在獨立的輔助 WKWebView 執行，使用另一份 nonPersistent 資料區與合成頁，不載入 viewer、不加入讓位頻道，不向產品頁注入對端。輔助視窗在測試期間保留，待 Python 收齊預期請求才關閉。以 RTCPeerConnection、canvas.captureStream 產生 answer、合成影像及 input／mouse 通道，從 input 發 clipboard-file 測試訊息。Python 每收一筆 offer 先配置唯一 sessionID，連同 displayID、SDP 交給對端，依 sessionID 回填原請求的 answer，不能依抵達順序配對。逾期、未知、重複回覆不套到別筆，測試結束清掉等待者。兩個顯示器提供可區分的影像，讓回覆逆序返回，驗證各自首幀。關閉一窗時由 Python 獨立斷言收到相符 sessionID 的 DELETE，另一窗未被刪除且幀數繼續增加。測試對端不得改寫 viewer 的 API 或替它送 DELETE。使用現有 Swift、Python 和 WebKit，不加入 WebRTC SDK 或真實螢幕擷取。
+- 連線選單用另一個測試主機 `viewer_display_host.py` 與 `--ui-viewer <埠> --displays` 單獨執行，不改雙窗情境。它可切換對方有沒有實體螢幕、虛擬螢幕與暫時虛擬螢幕的支援，並核對收到的建立請求、頁面與 offer 數。
 - 保留 UITestHarness、isEnabled 本身及既有呼叫端的 `#if !TAILREMOTE_RELEASE_APP || TAILREMOTE_UI_TEST`，一般 debug 的 smoke、fuzz 與退出測試維持原行為。只將新增的 --ui-viewer 辨識、分派與執行分支、測試裝置、合成對端和 loopback 例外放進巢狀或獨立的 `#if TAILREMOTE_UI_TEST`。測試腳本向測試程序傳本次埠號，僅允許 127.0.0.1 及該埠，依測試腳本管理的裝置 ID 映射，不接受任意網址。App.swift、UITestHarness 需涵蓋此模式，避免連正式主機與註冊登入。網頁同一次測試共用新的 nonPersistent 資料區，不沿用前次內容。正常版用持久資料區。兩者都不改 ATS。測試替代探索來源與外部系統邊界，保留產品導覽、視窗管理及 WebKit 委派。測試裝置不得寫入正式 RecentDesktopNames。
 - --ui-viewer 在專用建置下令 isEnabled 回傳 true。AppDelegate 沿用測試啟動隔離，HubViewModel 不寫入 ShareTab，MainWindowController 沿用開窗、回焦和計時器不自動刷新資料的行為。A8 自動化主動觸發實際探索與快速確認，驗回覆先後及畫面更新。正常版的開窗、回焦、8 秒背景輪詢與收起停止刷新交由實機驗收。
 - **本機**先檢查 `swift build --package-path macos` 的普通 debug 執行檔，不得含 `--ui-viewer` 或測試裝置識別字串，不要求有 App bundle。接著建置並驗證 UI 測試版，將執行檔與 Info.plist 複製到獨立暫存目錄，再重建正常 release。兩版共用輸出路徑，最後保留正常版供實機驗收。
@@ -75,7 +76,7 @@ macos-26 runner 尚未實測。發行工作須檢查桌面、WebRTC、canvas.cap
 | A5 | 合法根頁、顯示器連結與同來源切換可用。跨站重新導向、不同埠、http、file、帶帳密、假顯示器路徑、腳本彈窗、無效憑證及下載重新導向不能導至其他頁面、外開或寫檔。取消導覽不誤報成需要外開。 |
 | A6 | MacMini 畫面更新、有聲音且可靜音，鍵鼠、捲動、拖曳、修飾鍵放開可觀察。進出兩種全螢幕，網頁全螢幕時 Esc 返回，再從標題列「⋯」找到兩個操作，畫面無額外覆蓋。隱藏還原後影像與輸入可恢復。關閉再啟動後，相同來源沿用上次顯示器和偏好，另一來源不共用。 |
 | A7 | 只用測試資料。以不同的本機和遠端測試文字驗證 ⌘V。本機測試文字使用 currentHostOnly，先以遠端選單貼上確認未被「通用剪貼板」同步，允許系統提示，驗提示造成焦點變化時不漏貼或重貼，使用者授權後遠端必須只貼上一次本機測試文字，拒絕不得繞過權限或傳出本機內容。主機自動共享預設關閉，明確授權後才廣播，加入或離開後停止。背景寫入被拒時由使用者手動複製成功。拖放測試檔上傳與點擊下載後選址，檔案內容相符。取消、同名、失敗及傳輸中關窗不覆寫或遺留本機半檔，其他視窗傳輸不受影響。 |
-| A8 | 開窗但未建立串流不自行宣告觀看，以可控回覆先 false 再 true，驅動下一輪完整探索，「連線」變「顯示」。其他觀看者仍在時關窗不強制清除狀態。關閉最後觀看者後下一輪成功探索恢復「連線」。較舊請求最後回來不蓋過新結果。外部觀看者存在且沒有連線視窗，按「顯示」仍開內建視窗。 |
+| A8 | 開窗但未建立串流不自行宣告觀看，以可控回覆先 false 再 true，驅動下一輪完整探索，「連線」變「切換」。其他觀看者仍在時關窗不強制清除狀態。關閉最後觀看者後下一輪成功探索恢復「連線」。較舊請求最後回來不蓋過新結果。外部觀看者存在且沒有連線視窗，按「切換」仍開內建視窗。 |
 
 ## 探針結果與待驗證
 

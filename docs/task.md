@@ -4,22 +4,9 @@
 
 ## 虛擬螢幕的移除與連線前選擇
 
-[計畫與驗收](virtual-display.md) · [術語表](glossary.md)。VD-T1～T4 都是必要項，VD-T1、VD-T2 已移至[完成紀錄](task-done.md#虛擬螢幕的移除與連線前選擇)。
+[計畫與驗收](virtual-display.md) · [術語表](glossary.md)。VD-T1～T4 都是必要項，VD-T1～T3 已移至[完成紀錄](task-done.md#虛擬螢幕的移除與連線前選擇)。
 
 完成條件（VD-T1～T3 各自適用）：依[驗證指南](tdd.md#macos)在本機通過 `swift build`、完整 `swift test` 與修改檔案的 `swift format lint`。現有 CI 不執行 macOS 的 Swift 測試，以本機結果為準並記錄。
-
-- [ ] **VD-T3** 連線前選擇原本的螢幕或虛擬螢幕（依賴 VD-T1，待實作）
-  - [ ] 依 I3 實作選擇與查詢，`DesktopPeer` 帶入作業系統。
-  - [ ] 依 R4 新增箭頭選單、兩種專屬提示與各語系文字。
-  - [ ] 開啟前檢查網址，不放寬[安全政策](../SECURITY.md#after-merging-upstream)的導覽限制。
-  - [ ] 更新 README 與 docs/viewer.md 的介面說明。
-  - 介面變更：I3。選單列呼叫端行為不變。
-  - 驗收：C1～C7。
-  - 驗證層級：
-    - 單元測試以固定的 status 內容新增 C1、C3、C4 的選擇與能力判斷、C7、網址來回轉換，以及重測與彙整後仍保留作業系統。
-    - 本機整合新增以連線端函式呼叫真實 `HostController` 的 loopback 測試，虛擬螢幕用替代品。正向為建立後取得 `virtual` 且主機記為暫時，負向為 Origin 不符被拒且不建立。
-    - 打包 GUI 測試在 `--mode smoke` 新增 C6：Mac、Windows、Linux 與離線裝置的箭頭、兩個選單項目與連線準備中的停用。
-    - 打包 GUI 測試在 `--mode viewer` 新增獨立情境，不改現有雙窗情境的斷言與連線上限。正向 C5，負向 C4，由測試主機斷言沒有收到建立請求。先觸發一般開啟失敗再觸發 C4，確認專屬提示仍出現。完成時跑完整的 `--mode all`。
 
 - [ ] **VD-T4** 打包與雙機驗收（依賴 VD-T1～T3，受依賴阻擋）
   - [ ] 打包前向使用者確認版號，依[開發流程](../AGENTS.md#開發流程)產生 DMG 與 ZIP。

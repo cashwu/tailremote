@@ -77,13 +77,14 @@
         private static func makePeers() -> [DesktopPeer] {
             [
                 DesktopPeer(
-                    id: "p1", name: "Studio Mac", available: true, latencyMs: 12, networkPath: "direct",
+                    id: "p1", name: "Studio Mac", os: "macOS", available: true, latencyMs: 12, networkPath: "direct",
                     deviceType: "desktop"),
                 DesktopPeer(
-                    id: "p2", name: "Workstation", available: true, latencyMs: 95, networkPath: "relay:tok",
+                    id: "p2", name: "Workstation", os: "windows", available: true, latencyMs: 95,
+                    networkPath: "relay:tok",
                     viewing: true, deviceType: "desktop"),
                 DesktopPeer(
-                    id: "p3", name: "Living Room", available: false, deviceType: "desktop",
+                    id: "p3", name: "Living Room", os: "macOS", available: false, deviceType: "desktop",
                     lan: [
                         LANInterface(
                             name: "en0", mac: "AA:BB:CC:DD:EE:FF", ip: "192.168.1.50", broadcast: "192.168.1.255",
@@ -91,10 +92,10 @@
                     ],
                     lastSeen: Date().addingTimeInterval(-7200)),
                 DesktopPeer(
-                    id: "p5", name: "Office iMac", available: false, deviceType: "desktop",
+                    id: "p5", name: "Office iMac", os: "macOS", available: false, deviceType: "desktop",
                     lastSeen: Date().addingTimeInterval(-900)),
                 DesktopPeer(
-                    id: "p4", name: "Laptop", available: true, latencyMs: 40, networkPath: "direct",
+                    id: "p4", name: "Laptop", os: "linux", available: true, latencyMs: 40, networkPath: "direct",
                     deviceType: "laptop"),
             ]
         }
@@ -126,7 +127,11 @@
                 if ViewerHarness.enabled {
                     Task {
                         do {
-                            try await ViewerHarness.run(delegate)
+                            if ViewerHarness.choosesDisplay {
+                                try await ViewerHarness.runDisplays(delegate)
+                            } else {
+                                try await ViewerHarness.run(delegate)
+                            }
                             log("[ui-viewer] PASS")
                             log("[ui-test] terminating cleanly")
                             exit(0)
@@ -148,6 +153,7 @@
             if args.contains("--ui-smoke") {
                 runSmoke(delegate)
                 await checkVirtualDisplayCard(delegate)
+                checkConnectMenu(delegate)
                 log("[ui-smoke] PASS")
             }
             if args.contains("--ui-fuzz") {
@@ -438,6 +444,89 @@
             _ = dialog("virtual.removeNoDisplay")
             alertButton("virtual.remove").performClick(nil)
             checkRemoved("unplugged")
+        }
+
+        /// Presses the arrow. The menu blocks until it closes, so a timer inside its event loop looks at it.
+        private static func checkMenuOpens(_ connectMenu: ConnectMenu, expected: Bool) {
+            let button = connectMenu.button
+            guard let window = button.window, let screen = NSScreen.screens.first else { fail("connect-menu-window") }
+            var opened = false
+            var top: CGFloat?
+            let timer = Timer(timeInterval: 0.3, repeats: false) { _ in
+                let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]]
+                let menu = windows?.first {
+                    $0[kCGWindowOwnerPID as String] as? pid_t == getpid()
+                        && $0[kCGWindowLayer as String] as? Int == Int(CGWindowLevelForKey(.popUpMenuWindow))
+                }
+                if let bounds = menu?[kCGWindowBounds as String] as? [String: CGFloat], let y = bounds["Y"],
+                    let height = bounds["Height"]
+                {
+                    // The window is larger than the menu by the same shadow margin above and below.
+                    top = y + (height - connectMenu.menu.size.height) / 2
+                }
+                connectMenu.menu.cancelTracking()
+            }
+            let observer = NotificationCenter.default.addObserver(
+                forName: NSMenu.didBeginTrackingNotification, object: connectMenu.menu, queue: nil
+            ) { _ in
+                opened = true
+                RunLoop.main.add(timer, forMode: .common)
+            }
+            button.performPrimaryAction()
+            NotificationCenter.default.removeObserver(observer)
+            timer.invalidate()
+            check(opened == expected, "connect-menu-opens \(expected)")
+            guard expected else { return }
+            // Window lists measure from the top of the first screen.
+            let frame = window.convertToScreen(button.convert(button.bounds, to: nil))
+            let bottom = screen.frame.maxY - frame.minY
+            check(
+                top.map { $0 >= bottom } == true, "connect-menu-below button=\(bottom) menu=\(String(describing: top))")
+        }
+
+        private static func checkConnectMenu(_ delegate: AppDelegate) {
+            guard let ctrl = delegate.mainWindow, let win = ctrl.window,
+                let vc = win.contentViewController as? HubViewController
+            else { fail("connect-menu-init") }
+            let model = ctrl.model
+            let savedLanguage = AppLanguage.shared.overrideCode
+            defer {
+                model.connectingPeerIDs = []
+                AppLanguage.shared.overrideCode = savedLanguage
+            }
+            model.peers = makePeers()
+            for (code, titles) in [
+                ("zh-Hant", ["用原本的螢幕連線", "用虛擬螢幕連線"]),
+                ("en", ["Connect with the original display", "Connect with a virtual display"]),
+            ] {
+                AppLanguage.shared.overrideCode = code
+                model.notifyChange()  // The window itself follows a language change one turn later.
+                win.layoutIfNeeded()
+                for peer in model.peers {
+                    guard let row = vc.peerRowsByID[peer.id] else { fail("connect-menu-row \(peer.name)") }
+                    let button = row.connectMenu.button
+                    let isOnlineMac = peer.name == "Studio Mac"
+                    check(button.isHidden == !isOnlineMac, "connect-menu-arrow \(peer.name)")
+                    check(row.connectStack.isHidden == !peer.available, "connect-menu-gap \(peer.name)")
+                    guard isOnlineMac else { continue }
+                    check(row.connectMenu.menu.items.map(\.title) == titles, "connect-menu-items \(code)")
+                    let frame = button.convert(button.bounds, to: row.view)
+                    let connect = row.connectButton.convert(row.connectButton.bounds, to: row.view)
+                    check(row.view.bounds.contains(frame) && connect.maxX <= frame.minX, "connect-menu-frame")
+                    for isConnecting in [true, false] {
+                        model.connectingPeerIDs = isConnecting ? [peer.id] : []
+                        check(button.isEnabled == !isConnecting, "connect-menu-busy \(isConnecting)")
+                        checkMenuOpens(row.connectMenu, expected: !isConnecting)
+                    }
+                }
+            }
+            // The button reads devices.show while this Mac is watching, and keeps the arrow.
+            guard let index = model.peers.firstIndex(where: { $0.name == "Studio Mac" }) else {
+                fail("connect-menu-mac")
+            }
+            model.peers[index].reportedViewing = true
+            check(vc.peerRowsByID[model.peers[index].id]?.connectMenu.button.isHidden == false, "connect-menu-viewing")
+            checkInvariants(win, "connect-menu-bounds")
         }
 
         private static func shows(_ text: String, in view: NSView?) -> Bool {

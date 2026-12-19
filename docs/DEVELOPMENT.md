@@ -31,7 +31,7 @@ Only `app.js` should appear. Debug builds copy the original assets.
 
 Settings are persisted in `~/Library/Application Support/TailRemote/settings.json`.
 
-For local macOS GUI tests, run `./macos/build.sh --ui-test` followed by `python3 tests/macos/ui_smoke_fuzz.py` from the repository root in a logged-in desktop session. The test bundle uses `com.reddawn.tailremote.uitest` to isolate it from the installed app. The default run gives smoke and fuzz a shared 15 seconds, then runs the viewer with a separate 60 seconds including cleanup. Use `--mode viewer --viewer-timeout 60` for the viewer alone. This uses a random loopback port, synthetic media and isolated WebKit storage. A missing desktop, WebRTC, canvas capture, either video stream or a completion marker fails the release job. The macOS 26 runner needs separate verification.
+For local macOS GUI tests, run `./macos/build.sh --ui-test` followed by `python3 tests/macos/ui_smoke_fuzz.py` from the repository root in a logged-in desktop session. The test bundle uses `com.reddawn.tailremote.uitest` to isolate it from the installed app. The default run gives smoke and fuzz a shared 15 seconds, then runs the two viewer scenarios (dual windows, then the display choice menu) with a separate 60 seconds in total including cleanup. Use `--mode viewer --viewer-timeout 60` for the viewer alone. This uses a random loopback port, synthetic media and isolated WebKit storage. A missing desktop, WebRTC, canvas capture, any video stream or a completion marker fails the release job. The macOS 26 runner needs separate verification.
 
 From the repo root, check the ordinary debug binary before building the UI app. After the GUI tests, preserve the UI evidence before rebuilding in the same location.
 

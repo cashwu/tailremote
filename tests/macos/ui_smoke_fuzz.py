@@ -15,6 +15,7 @@ import time
 import threading
 
 from viewer_host import ViewerHost
+from viewer_display_host import ViewerDisplayHost
 from pathlib import Path
 
 DEFAULT_SEED = 0x5441494C52454D31
@@ -152,6 +153,28 @@ def main() -> int:
     return 1 if new_crashes else result
 
 
+def run_viewer(app_path, bin_path, phase, host_type, extra, deadline):
+    with tempfile.TemporaryDirectory(prefix="tailremote-viewer-") as home, host_type(
+        app_path / "Contents/Resources/Web"
+    ) as host:
+        thread = threading.Thread(target=host.serve_forever, daemon=True)
+        thread.start()
+        try:
+            run_phase(bin_path, phase, ["--ui-viewer", str(host.server_port), *extra],
+                      "[ui-viewer] PASS", deadline - time.monotonic(), Path(home))
+            host.verify()
+        finally:
+            print("viewer trace", host.pages, host.sessions, host.deleted, host.keys)
+            host.finish.set()
+            host.resume.set()
+            host.shutdown()
+            with host.lock:
+                for waiter in host.pending.values():
+                    waiter.put(None)
+                host.pending.clear()
+            thread.join()
+
+
 def run_layers(ns, app_path, bin_path):
 
     total_start = time.monotonic()
@@ -211,25 +234,8 @@ def run_layers(ns, app_path, bin_path):
         print(f"macOS GUI Smoke + Fuzzer PASS (total {total_elapsed:.2f}s)")
     if ns.mode in ("all", "viewer"):
         deadline = time.monotonic() + ns.viewer_timeout
-        with tempfile.TemporaryDirectory(prefix="tailremote-viewer-") as home, ViewerHost(
-            app_path / "Contents/Resources/Web"
-        ) as host:
-            thread = threading.Thread(target=host.serve_forever, daemon=True)
-            thread.start()
-            try:
-                run_phase(bin_path, "viewer", ["--ui-viewer", str(host.server_port)],
-                          "[ui-viewer] PASS", deadline - time.monotonic(), Path(home))
-                host.verify()
-            finally:
-                print("viewer trace", host.pages, host.sessions, host.deleted, host.keys)
-                host.finish.set()
-                host.resume.set()
-                host.shutdown()
-                with host.lock:
-                    for waiter in host.pending.values():
-                        waiter.put(None)
-                    host.pending.clear()
-                thread.join()
+        for phase, host_type, extra in (("viewer", ViewerHost, []), ("viewer-displays", ViewerDisplayHost, ["--displays"])):
+            run_viewer(app_path, bin_path, phase, host_type, extra, deadline)
         if time.monotonic() > deadline:
             raise SystemExit("viewer exceeded timeout including cleanup")
 

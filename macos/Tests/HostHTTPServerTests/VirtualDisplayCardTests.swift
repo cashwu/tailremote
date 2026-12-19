@@ -24,7 +24,7 @@ final class VirtualDisplayCardTests: XCTestCase {
         model = HubViewModel(
             host: HostController(displays: displays),
             onSyncTailnet: {},
-            onOpenPeer: { _ in },
+            onOpenPeer: { _, _ in },
             onPeersUpdated: { _ in },
             readRecent: { [:] }
         )

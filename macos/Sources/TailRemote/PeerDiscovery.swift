@@ -3,9 +3,11 @@ import Foundation
 struct DesktopPeer: Sendable, Equatable {
     let id: String
     let name: String
+    /// As Tailscale reports it, for example `macOS`.
+    let os: String
     let available: Bool
-    let latencyMs: Int?
-    let networkPath: String?
+    var latencyMs: Int?
+    var networkPath: String?
     var reportedViewing: Bool?
     var viewing: Bool { reportedViewing ?? false }
     let deviceType: String?
@@ -15,10 +17,13 @@ struct DesktopPeer: Sendable, Equatable {
 
     var primaryLAN: LANInterface? { lan.first }
     var canWake: Bool { !lan.isEmpty }
+    /// Only Mac hosts can create a virtual display for a single connection.
+    var offersDisplayChoice: Bool { available && os == "macOS" }
 
     init(
         id: String,
         name: String,
+        os: String,
         available: Bool,
         latencyMs: Int? = nil,
         networkPath: String? = nil,
@@ -30,6 +35,7 @@ struct DesktopPeer: Sendable, Equatable {
     ) {
         self.id = id
         self.name = name
+        self.os = os
         self.available = available
         self.latencyMs = latencyMs
         self.networkPath = networkPath
@@ -42,6 +48,23 @@ struct DesktopPeer: Sendable, Equatable {
 }
 
 struct ReverseControlActive: Error {}
+
+/// The display to open on another Mac. Without a choice the remote page returns to the last one.
+enum ViewerDisplay {
+    case original, virtual
+}
+
+enum ViewerDisplayError: Error {
+    case noPhysicalDisplay
+    /// The host would save a requested virtual display permanently.
+    case needsUpdate
+}
+
+struct ViewerDisplayTarget: Equatable {
+    let id: String
+    /// The host had no virtual display, so a window that still shows one lost its connection.
+    let isNew: Bool
+}
 
 enum PeerDiscovery {
     private static let directSession: URLSession = {
@@ -80,6 +103,63 @@ enum PeerDiscovery {
         if viewing && !switchDirection {
             throw ReverseControlActive()
         }
+    }
+
+    /// Finds the chosen display on a verified device and creates the virtual one when needed.
+    /// The returned ID comes from the host, so check it before using it in a URL.
+    static func prepareDisplay(
+        _ choice: ViewerDisplay, at url: URL, size: VirtualSpec
+    ) async throws -> ViewerDisplayTarget {
+        let status = try await displayRequest(url, "api/status", timeout: 3)
+        guard let displays = status["displays"] as? [[String: Any]] else {
+            throw PlatformError("The host did not list its displays.")
+        }
+        func has(_ display: [String: Any], _ key: String) -> Bool { JSONObject.bool(display, key) == true }
+        let virtual = displays.first { has($0, "isVirtual") }
+
+        switch choice {
+        case .original:
+            let physical = displays.filter { !has($0, "isVirtual") && !has($0, "isPlaceholder") }
+            guard let display = physical.first(where: { has($0, "primary") }) ?? physical.first else {
+                throw ViewerDisplayError.noPhysicalDisplay
+            }
+            return ViewerDisplayTarget(id: try displayID(display), isNew: false)
+        case .virtual:
+            if has(status, "temporaryVirtualDisplays") {
+                // Ask even when one exists, because the host may be about to remove it.
+                let body = size.dictionary.merging(["temporary": true]) { $1 }
+                let created = try await displayRequest(url, "api/displays", body: body, timeout: 20)
+                return ViewerDisplayTarget(id: try displayID(created), isNew: virtual == nil)
+            }
+            guard let virtual else { throw ViewerDisplayError.needsUpdate }
+            return ViewerDisplayTarget(id: try displayID(virtual), isNew: false)
+        }
+    }
+
+    private static func displayID(_ display: [String: Any]) throws -> String {
+        guard let id = display["id"] as? String else { throw PlatformError("The host sent a display without an ID.") }
+        return id
+    }
+
+    private static func displayRequest(
+        _ url: URL, _ path: String, body: [String: Any]? = nil, timeout: TimeInterval
+    ) async throws -> [String: Any] {
+        var request = URLRequest(
+            url: url.appendingPathComponent(path), cachePolicy: .reloadIgnoringLocalCacheData,
+            timeoutInterval: timeout)
+        if let body {
+            request.httpMethod = "POST"
+            request.httpBody = try JSONSerialization.data(withJSONObject: body)
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.setValue(url.absoluteString, forHTTPHeaderField: "Origin")
+        }
+        let (data, response) = try await directSession.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 200 else {
+            let reason = (try? JSONObject.decode(data))?["error"] as? String
+            throw PlatformError("HTTP \(status): \(reason ?? path)", status: status)
+        }
+        return try JSONObject.decode(data)
     }
 
     static func accumulate(
@@ -128,7 +208,7 @@ enum PeerDiscovery {
         let deviceType = dict["deviceType"] as? String
         let lan = ((dict["lan"] as? [[String: Any]]) ?? []).compactMap(LANInterface.init(dictionary:))
         return DesktopPeer(
-            id: node.ID, name: name, available: true,
+            id: node.ID, name: name, os: node.OS, available: true,
             latencyMs: latencyMs, networkPath: node.activeNetworkPath,
             viewing: viewing, deviceType: deviceType, url: url,
             lan: lan.isEmpty ? (cached?.lan ?? []) : lan)
@@ -196,28 +276,27 @@ enum PeerDiscovery {
         let lastSeen = parseRFC3339(node.LastSeen)
         if let cached {
             return DesktopPeer(
-                id: node.ID, name: recent[node.ID] ?? cached.name, available: false,
+                id: node.ID, name: recent[node.ID] ?? cached.name, os: node.OS, available: false,
                 deviceType: cached.deviceType, url: node.url, lan: cached.lan, lastSeen: lastSeen)
         }
         return recent[node.ID].map {
-            DesktopPeer(id: node.ID, name: $0, available: false, url: node.url, lastSeen: lastSeen)
+            DesktopPeer(
+                id: node.ID, name: $0, os: node.OS, available: false, url: node.url, lastSeen: lastSeen)
         }
     }
 
     @inline(never)
-    private static func finalizeDiscoveredPeers(
+    static func finalizeDiscoveredPeers(
         probed: [DesktopPeer], latestNodes: [TSAccess.Node], wolCacheURL: URL
     ) -> [DesktopPeer] {
         var latestByID: [String: TSAccess.Node] = [:]
         for n in latestNodes { latestByID[n.ID] = n }
         let finalPeers = sortedPeers(
             probed.map { peer in
-                guard peer.available, let node = latestByID[peer.id] else { return peer }
-                return DesktopPeer(
-                    id: peer.id, name: peer.name, available: true,
-                    latencyMs: peer.latencyMs, networkPath: node.activeNetworkPath ?? peer.networkPath,
-                    viewing: peer.reportedViewing, deviceType: peer.deviceType, url: peer.url ?? node.url,
-                    lan: peer.lan)
+                guard peer.available, let path = latestByID[peer.id]?.activeNetworkPath else { return peer }
+                var updated = peer
+                updated.networkPath = path
+                return updated
             })
         WakeOnLAN.cacheOnlinePeers(finalPeers, to: wolCacheURL)
         return finalPeers
@@ -254,11 +333,7 @@ enum PeerDiscovery {
                                         (warmResp as? HTTPURLResponse)?.statusCode == 200
                                     {
                                         ms = max(1, Int(((CFAbsoluteTimeGetCurrent() - warmStart) * 1000).rounded()))
-                                        peer = DesktopPeer(
-                                            id: peer.id, name: peer.name, available: true,
-                                            latencyMs: ms, networkPath: peer.networkPath,
-                                            viewing: peer.reportedViewing, deviceType: peer.deviceType,
-                                            url: peer.url, lan: peer.lan)
+                                        peer.latencyMs = ms
                                     }
                                 }
                                 return peer

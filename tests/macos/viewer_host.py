@@ -8,6 +8,12 @@ from queue import Queue, Empty
 
 
 class ViewerHost(ThreadingHTTPServer):
+    max_sessions = 4
+
+    @property
+    def handler(self):
+        return Handler
+
     def __init__(self, root):
         self.root = root
         self.offers = Queue()
@@ -28,7 +34,7 @@ class ViewerHost(ThreadingHTTPServer):
         self.focused = threading.Event()
         self.finish = threading.Event()
         self.checkpoint = None
-        super().__init__(("127.0.0.1", 0), Handler)
+        super().__init__(("127.0.0.1", 0), self.handler)
 
     def verify(self):
         if not self.failure_sent:
@@ -144,7 +150,7 @@ class Handler(SimpleHTTPRequestHandler):
         if self.path == "/finish":
             host.finish.set()
         if self.path == "/api/offer":
-            if len(host.sessions) >= 4:
+            if len(host.sessions) >= host.max_sessions:
                 return self.reply(status=503)
             data = json.loads(body)
             print("offer candidates", data["sdp"].count("a=candidate:"))

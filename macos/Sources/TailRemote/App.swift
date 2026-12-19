@@ -387,16 +387,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     private weak var hubModel: HubViewModel?
 
-    private func openPeer(id: String, fallbackTitle: String) async {
+    private func openPeer(id: String, fallbackTitle: String, display: ViewerDisplay? = nil) async {
         guard !openingPeerIDs.contains(id) else { return }
         openingPeerIDs.append(id)
         defer { openingPeerIDs.removeAll { $0 == id } }
         do {
-            try await viewerWindows.open(peerID: id, fallbackTitle: fallbackTitle)
+            try await viewerWindows.open(peerID: id, fallbackTitle: fallbackTitle, display: display)
             #if TAILREMOTE_UI_TEST
                 if ViewerHarness.enabled { return }
             #endif
             recent[id] = peers.first { $0.id == id }?.name ?? fallbackTitle
+        } catch let error as ViewerDisplayError {
+            presentDisplayError(error, id: id, name: fallbackTitle)
         } catch {
             NonModalAlert.presentError(
                 tag: "open-peer-failed",
@@ -408,6 +410,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     "peer=\(fallbackTitle), tailscaleConnected=\(host.access != nil), networkError=\(host.networkError ?? "none")"
             )
         }
+    }
+
+    // The tags differ by reason and device, so an older dialog that is still open never hides this one.
+    private func presentDisplayError(_ error: ViewerDisplayError, id: String, name: String) {
+        let key =
+            switch error {
+            case .noPhysicalDisplay: "noPhysicalDisplay"
+            case .needsUpdate: "needsUpdate"
+            }
+        NonModalAlert.presentError(
+            tag: "open-peer-\(key)-\(id)",
+            title: AppLanguage.t("alert.\(key)", ["name": name]),
+            summary: AppLanguage.t("alert.\(key)Help"),
+            context: "Choose a display on \(name)",
+            rawError: key,
+            status: "peer=\(name)"
+        )
     }
 
     // A controlled Mac must stay reachable: whoever is remote has no way to relaunch it.
@@ -441,7 +460,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let model = HubViewModel(
                 host: host,
                 onSyncTailnet: { [weak self] in await self?.syncTailnetStatus() },
-                onOpenPeer: { [weak self] peer in await self?.openPeer(id: peer.id, fallbackTitle: peer.name) },
+                onOpenPeer: { [weak self] peer, display in
+                    await self?.openPeer(id: peer.id, fallbackTitle: peer.name, display: display)
+                },
                 onPeersUpdated: { [weak self] found in
                     self?.discoveryTask?.cancel()
                     self?.peers = found

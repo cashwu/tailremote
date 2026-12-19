@@ -29,7 +29,6 @@ enum HubTheme {
     static let maxManualHeight: CGFloat = 680
     static let titlebarHeight: CGFloat = 44
 
-
     static func isDark(_ appearance: NSAppearance) -> Bool {
         appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
     }
@@ -43,7 +42,8 @@ enum HubTheme {
         singleLine: Bool = true
     ) -> NSTextField {
         let label = NSTextField(labelWithString: text)
-        label.font = monospaced
+        label.font =
+            monospaced
             ? NSFont.monospacedSystemFont(ofSize: size, weight: weight)
             : NSFont.systemFont(ofSize: size, weight: weight)
         label.textColor = color
@@ -218,7 +218,7 @@ extension NSView {
             leadingAnchor.constraint(equalTo: other.leadingAnchor, constant: leading),
             trailingAnchor.constraint(equalTo: other.trailingAnchor, constant: -trailing),
             topAnchor.constraint(equalTo: other.topAnchor, constant: top),
-            bottomAnchor.constraint(equalTo: other.bottomAnchor, constant: -bottom)
+            bottomAnchor.constraint(equalTo: other.bottomAnchor, constant: -bottom),
         ])
     }
 
@@ -242,7 +242,7 @@ extension NSView {
     func pinCenter(in other: NSView) {
         NSLayoutConstraint.activate([
             centerXAnchor.constraint(equalTo: other.centerXAnchor),
-            centerYAnchor.constraint(equalTo: other.centerYAnchor)
+            centerYAnchor.constraint(equalTo: other.centerYAnchor),
         ])
     }
 }
@@ -327,7 +327,8 @@ private struct PermissionRow {
     private let subtitleLabel = HubTheme.makeLabel("", size: 11.5, color: Latte.subtext0)
     private let grantedStack: NSStackView
     private let grantedText = HubTheme.makeLabel("", size: 12, weight: .medium, color: Latte.green)
-    private let grantButton = ModernButton(variant: .secondary, compact: true, title: AppLanguage.shared.t("perm.grant"))
+    private let grantButton = ModernButton(
+        variant: .secondary, compact: true, title: AppLanguage.shared.t("perm.grant"))
 
     init(icon: String, onGrant: @escaping () -> Void) {
         self.iconName = icon
@@ -343,7 +344,8 @@ private struct PermissionRow {
         let grantedIcon = HubTheme.makeSymbolView("checkmark.circle.fill", size: 12, tint: Latte.green)
         grantedText.setContentHuggingPriority(.required, for: .horizontal)
         grantedText.setContentCompressionResistancePriority(.required, for: .horizontal)
-        self.grantedStack = HubTheme.makeStack([grantedIcon, grantedText], orientation: .horizontal, alignment: .centerY, spacing: 4)
+        self.grantedStack = HubTheme.makeStack(
+            [grantedIcon, grantedText], orientation: .horizontal, alignment: .centerY, spacing: 4)
         grantedStack.edgeInsets = NSEdgeInsets(top: 0, left: 6, bottom: 0, right: 6)
 
         view.translatesAutoresizingMaskIntoConstraints = false
@@ -351,9 +353,12 @@ private struct PermissionRow {
         subtitleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         grantButton.onClick = onGrant
 
-        let textStack = HubTheme.makeStack([titleLabel, subtitleLabel], orientation: .vertical, alignment: .leading, spacing: 1.5)
+        let textStack = HubTheme.makeStack(
+            [titleLabel, subtitleLabel], orientation: .vertical, alignment: .leading, spacing: 1.5)
         let spacer = HubTheme.makeSpacer(minWidth: 8, priority: .init(1))
-        let row = HubTheme.makeStack([badge.view, textStack, spacer, grantedStack, grantButton], orientation: .horizontal, alignment: .centerY, spacing: 11)
+        let row = HubTheme.makeStack(
+            [badge.view, textStack, spacer, grantedStack, grantButton], orientation: .horizontal, alignment: .centerY,
+            spacing: 11)
         view.addSubview(row)
         row.pinEdges(to: view, horizontal: 11, vertical: 9)
     }
@@ -411,7 +416,9 @@ struct PermissionsBanner {
         header.addSubview(headerStack)
         headerStack.pinEdges(to: header)
 
-        let rowsStack = HubTheme.makeStack([screenRow.view, HubTheme.makeDivider(alpha: 0.45, leadingInset: 48), accessRow.view], orientation: .vertical, alignment: .width)
+        let rowsStack = HubTheme.makeStack(
+            [screenRow.view, HubTheme.makeDivider(alpha: 0.45, leadingInset: 48), accessRow.view],
+            orientation: .vertical, alignment: .width)
         rowsCard.addSubview(rowsStack)
         rowsStack.pinEdges(to: rowsCard)
 
@@ -449,7 +456,7 @@ struct PermissionsBanner {
 final class PeerRow {
     let view = NSView()
     private var currentPeer: DesktopPeer
-    private let onConnect: (DesktopPeer) -> Void
+    private let onConnect: (DesktopPeer, ViewerDisplay?) -> Void
     private let onWake: (DesktopPeer) -> Void
     private let onCopyURL: (DesktopPeer) -> Void
 
@@ -472,7 +479,9 @@ final class PeerRow {
 
     private static let actionPillMinWidth: CGFloat = 88
 
-    private let connectButton: ModernButton
+    let connectButton: ModernButton
+    let connectMenu = ConnectMenu()
+    let connectStack: NSStackView
     private let wakeButton: ModernButton
 
     init(
@@ -482,7 +491,7 @@ final class PeerRow {
         isWaking: Bool = false,
         wakeFeedback: HubViewModel.WakeFeedback? = nil,
         copiedURL: Bool = false,
-        onConnect: @escaping (DesktopPeer) -> Void,
+        onConnect: @escaping (DesktopPeer, ViewerDisplay?) -> Void,
         onWake: @escaping (DesktopPeer) -> Void,
         onCopyURL: @escaping (DesktopPeer) -> Void,
         onOpenTroubleshooting: @escaping () -> Void
@@ -502,22 +511,26 @@ final class PeerRow {
         )
         self.nameLabel = HubTheme.makeLabel(peer.name, size: 14, weight: .semibold)
         self.statusDot = HubTheme.makeDot(size: 6, color: Latte.blue)
-        self.statusSubtitleStack = HubTheme.makeStack([statusDot, statusLabel], orientation: .horizontal, alignment: .centerY, spacing: 5)
+        self.statusSubtitleStack = HubTheme.makeStack(
+            [statusDot, statusLabel], orientation: .horizontal, alignment: .centerY, spacing: 5)
 
         self.relayBars = makeSignalBarsView(isRelayed: true, latencyMs: peer.latencyMs)
-        let qIcon = HubTheme.makeSymbolView("questionmark.circle", size: 11, weight: .medium, tint: Latte.peach.withAlphaComponent(0.85))
+        let qIcon = HubTheme.makeSymbolView(
+            "questionmark.circle", size: 11, weight: .medium, tint: Latte.peach.withAlphaComponent(0.85))
         qIcon.setContentHuggingPriority(.required, for: .horizontal)
         qIcon.setContentCompressionResistancePriority(.required, for: .horizontal)
         relaySubtitleButton.translatesAutoresizingMaskIntoConstraints = false
         relaySubtitleButton.focusRingCornerRadius = 4
         relaySubtitleButton.pointingHandCursor = true
         relaySubtitleButton.onClick = onOpenTroubleshooting
-        let relayStack = HubTheme.makeStack([relayBars, relayLabel, qIcon], orientation: .horizontal, alignment: .centerY, spacing: 5)
+        let relayStack = HubTheme.makeStack(
+            [relayBars, relayLabel, qIcon], orientation: .horizontal, alignment: .centerY, spacing: 5)
         relaySubtitleButton.addSubview(relayStack)
         relayStack.pinEdges(to: relaySubtitleButton)
 
         self.directBars = makeSignalBarsView(isRelayed: false, latencyMs: peer.latencyMs)
-        self.directSubtitleStack = HubTheme.makeStack([directBars, directLabel], orientation: .horizontal, alignment: .centerY, spacing: 5)
+        self.directSubtitleStack = HubTheme.makeStack(
+            [directBars, directLabel], orientation: .horizontal, alignment: .centerY, spacing: 5)
 
         self.connectButton = ModernButton(
             variant: .primary,
@@ -525,6 +538,8 @@ final class PeerRow {
             minWidth: Self.actionPillMinWidth,
             title: AppLanguage.shared.t("devices.connect")
         )
+        self.connectStack = HubTheme.makeStack(
+            [connectButton, connectMenu.button], orientation: .horizontal, alignment: .centerY, spacing: 4)
         self.wakeButton = ModernButton(
             variant: .secondary,
             compact: true,
@@ -544,26 +559,35 @@ final class PeerRow {
         }
         connectButton.onClick = { [weak self] in
             guard let self else { return }
-            self.onConnect(self.currentPeer)
+            self.onConnect(self.currentPeer, nil)
+        }
+        connectMenu.onSelect = { [weak self] display in
+            guard let self else { return }
+            self.onConnect(self.currentPeer, display)
         }
         wakeButton.onClick = { [weak self] in
             guard let self else { return }
             self.onWake(self.currentPeer)
         }
 
-        let textStack = HubTheme.makeStack([
-            nameButton,
-            statusSubtitleStack,
-            relaySubtitleButton,
-            directSubtitleStack
-        ], orientation: .vertical, alignment: .leading, spacing: 2)
+        let textStack = HubTheme.makeStack(
+            [
+                nameButton,
+                statusSubtitleStack,
+                relaySubtitleButton,
+                directSubtitleStack,
+            ], orientation: .vertical, alignment: .leading, spacing: 2)
 
         let spacer = HubTheme.makeSpacer(priority: .init(1))
-        let row = HubTheme.makeStack([badge.view, textStack, spacer, connectButton, wakeButton], orientation: .horizontal, alignment: .centerY, spacing: 12)
+        let row = HubTheme.makeStack(
+            [badge.view, textStack, spacer, connectStack, wakeButton], orientation: .horizontal, alignment: .centerY,
+            spacing: 12)
         view.addSubview(row)
         row.pinEdges(to: view, horizontal: 16, vertical: 10)
 
-        update(peer: peer, incoming: incoming, isConnecting: isConnecting, isWaking: isWaking, wakeFeedback: wakeFeedback, copiedURL: copiedURL, lang: AppLanguage.shared)
+        update(
+            peer: peer, incoming: incoming, isConnecting: isConnecting, isWaking: isWaking, wakeFeedback: wakeFeedback,
+            copiedURL: copiedURL, lang: AppLanguage.shared)
     }
 
     func update(
@@ -579,7 +603,8 @@ final class PeerRow {
 
         let isViewing = peer.available && peer.viewing && !incoming
         let isRelayed = peer.networkPath?.hasPrefix("relay:") == true
-        let relayRegion = isRelayed
+        let relayRegion =
+            isRelayed
             ? String(peer.networkPath!.dropFirst(6)).trimmingCharacters(in: .whitespacesAndNewlines)
             : ""
         let relayTag = relayRegion.isEmpty ? "DERP" : "DERP (\(relayRegion))"
@@ -636,12 +661,14 @@ final class PeerRow {
             statusLabel.stringValue = baseSubtitle
             mode = .status
         } else if isRelayed {
-            relayBars.content = .signalBars(active: signalBarCount(isRelayed: true, latencyMs: peer.latencyMs), isRelayed: true)
+            relayBars.content = .signalBars(
+                active: signalBarCount(isRelayed: true, latencyMs: peer.latencyMs), isRelayed: true)
             relayLabel.stringValue = relayText
             relaySubtitleButton.customAccessibilityLabel = relayText
             mode = .relay
         } else {
-            directBars.content = .signalBars(active: signalBarCount(isRelayed: false, latencyMs: peer.latencyMs), isRelayed: false)
+            directBars.content = .signalBars(
+                active: signalBarCount(isRelayed: false, latencyMs: peer.latencyMs), isRelayed: false)
             directLabel.textColor = isViewing ? Latte.green : Latte.subtext0
             directLabel.stringValue = baseSubtitle
             mode = .direct
@@ -656,7 +683,7 @@ final class PeerRow {
             let allActionTitles = [
                 lang.t("devices.connect"),
                 lang.t("devices.show"),
-                lang.t("devices.wake")
+                lang.t("devices.wake"),
             ]
             let unifiedWidth = connectButton.setStableWidth(
                 forTitles: allActionTitles,
@@ -666,7 +693,10 @@ final class PeerRow {
         }
 
         let showWake = !peer.available && peer.canWake
-        connectButton.isHidden = !peer.available
+        connectStack.isHidden = !peer.available
+        connectMenu.button.isHidden = !peer.offersDisplayChoice
+        connectMenu.button.isEnabled = !isConnecting
+        connectMenu.update(lang: lang)
         wakeButton.isHidden = !showWake
         if peer.available {
             connectButton.variant = isViewing ? .secondary : .primary

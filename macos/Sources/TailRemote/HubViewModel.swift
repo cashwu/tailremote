@@ -51,7 +51,7 @@ struct HubState: Equatable {
 final class HubViewModel {
     private let host: HostController
     private let onSyncTailnet: () async -> Void
-    private let onOpenPeer: (DesktopPeer) async -> Void
+    private let onOpenPeer: (DesktopPeer, ViewerDisplay?) async -> Void
     private let onPeersUpdated: ([DesktopPeer]) -> Void
     private let readRecent: () -> [String: String]
 
@@ -210,7 +210,7 @@ final class HubViewModel {
     init(
         host: HostController,
         onSyncTailnet: @escaping () async -> Void,
-        onOpenPeer: @escaping (DesktopPeer) async -> Void,
+        onOpenPeer: @escaping (DesktopPeer, ViewerDisplay?) async -> Void,
         onPeersUpdated: @escaping ([DesktopPeer]) -> Void,
         readRecent: @escaping () -> [String: String]
     ) {
@@ -626,10 +626,10 @@ final class HubViewModel {
         host.media.isControlled(by: peerID)
     }
 
-    func connect(to peer: DesktopPeer) {
+    func connect(to peer: DesktopPeer, display: ViewerDisplay? = nil) {
         guard !connectingPeerIDs.contains(peer.id) else { return }
         Task { [weak self] in
-            await self?.onOpenPeer(peer)
+            await self?.onOpenPeer(peer, display)
         }
     }
 

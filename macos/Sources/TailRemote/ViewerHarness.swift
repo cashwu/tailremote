@@ -18,7 +18,9 @@
         }
         static let origin: URL = {
             let args = CommandLine.arguments
-            guard args.count == 3, args[1] == "--ui-viewer", let port = UInt16(args[2]), port > 1024 else { exit(2) }
+            guard args.count == (choosesDisplay ? 4 : 3), args[1] == "--ui-viewer", let port = UInt16(args[2]),
+                port > 1024
+            else { exit(2) }
             return URL(string: "http://127.0.0.1:\(port)")!
         }()
         @MainActor static var destination: URL?

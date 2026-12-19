@@ -39,12 +39,39 @@ final class ViewerWindows {
         return active[index]
     }
 
-    func open(peerID: String, fallbackTitle: String) async throws {
+    /// Without a display this returns to the most recent window of the device or opens its page.
+    func open(peerID: String, fallbackTitle: String, display: ViewerDisplay? = nil) async throws {
+        if let display {
+            try await open(display, peerID: peerID, fallbackTitle: fallbackTitle)
+            return
+        }
         if let viewer = existing(peerID) { focus(viewer); return }
         let source = try await source(peerID)
         try Task.checkCancellation()
         if let viewer = existing(peerID) { focus(viewer); return }
         create(peerID, fallbackTitle, source, source.root)
+    }
+
+    private func open(_ display: ViewerDisplay, peerID: String, fallbackTitle: String) async throws {
+        let source = try await source(peerID)
+        let target = try await PeerDiscovery.prepareDisplay(display, at: source.root, size: Self.initialVirtualSize)
+        try Task.checkCancellation()
+        guard let url = source.url(display: target.id) else {
+            throw PlatformError("The host sent an unusable display ID.")
+        }
+        guard let viewer = existing(peerID, display: target.id, source: source) else {
+            create(peerID, fallbackTitle, source, url)
+            return
+        }
+        focus(viewer)
+        if target.isNew { viewer.load() }
+    }
+
+    // The remote page matches the display to the screen of its window once it loads.
+    private static var initialVirtualSize: VirtualSpec {
+        guard let screen = NSScreen.main else { return VirtualSpec(width: 1920, height: 1080, hiDPI: false) }
+        return VirtualSpec(
+            width: Int(screen.frame.width), height: Int(screen.frame.height), hiDPI: screen.backingScaleFactor >= 1.5)
     }
 
     private func create(_ id: String, _ title: String, _ source: ViewerSource, _ url: URL) {

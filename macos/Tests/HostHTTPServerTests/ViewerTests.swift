@@ -190,7 +190,7 @@ final class ViewerTests: XCTestCase {
     func testViewingOrderAndSource() throws {
         var results = ViewingResults()
         let url = try XCTUnwrap(URL(string: "https://a.example:7443"))
-        var peer = DesktopPeer(id: "one", name: "Mac", available: true, viewing: true, url: url)
+        var peer = DesktopPeer(id: "one", name: "Mac", os: "macOS", available: true, viewing: true, url: url)
         XCTAssertTrue(results.merge(peer, epoch: 2).viewing)
         peer.reportedViewing = false
         XCTAssertTrue(results.merge(peer, epoch: 1).viewing)
@@ -201,7 +201,8 @@ final class ViewerTests: XCTestCase {
         peer.reportedViewing = true
         XCTAssertFalse(results.merge(peer, epoch: 3).viewing)
         let changed = DesktopPeer(
-            id: "one", name: "Mac", available: true, viewing: true, url: URL(string: "https://b.example:7443"))
+            id: "one", name: "Mac", os: "macOS", available: true, viewing: true,
+            url: URL(string: "https://b.example:7443"))
         XCTAssertTrue(results.merge(changed, epoch: 5).viewing)
     }
 }

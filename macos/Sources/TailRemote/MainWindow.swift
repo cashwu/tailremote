@@ -55,7 +55,7 @@ final class HubViewController: NSViewController {
     private let launchAtLoginCheckbox = NSButton(checkboxWithTitle: "", target: nil, action: nil)
 
     private var observers: [NSObjectProtocol] = []
-    private var peerRowsByID: [String: PeerRow] = [:]
+    private(set) var peerRowsByID: [String: PeerRow] = [:]
     private var renderedPeerIDs: [String] = []
     private var renderedState: HubState?
 
@@ -416,7 +416,9 @@ final class HubViewController: NSViewController {
                         isWaking: state.wakingPeerIDs.contains(peer.id),
                         wakeFeedback: state.peerWakeFeedback[peer.id],
                         copiedURL: state.copiedPeerID == peer.id,
-                        onConnect: { [weak self] targetPeer in self?.model.connect(to: targetPeer) },
+                        onConnect: { [weak self] targetPeer, display in
+                            self?.model.connect(to: targetPeer, display: display)
+                        },
                         onWake: { [weak self] targetPeer in self?.model.wake(peer: targetPeer) },
                         onCopyURL: { [weak self] targetPeer in self?.model.copyPeerURL(targetPeer) },
                         onOpenTroubleshooting: { [weak self] in

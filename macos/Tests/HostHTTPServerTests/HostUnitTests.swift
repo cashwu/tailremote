@@ -1069,7 +1069,7 @@ final class TSAccessTests: XCTestCase {
             HubViewModel(
                 host: HostController(),
                 onSyncTailnet: {},
-                onOpenPeer: { _ in },
+                onOpenPeer: { _, _ in },
                 onPeersUpdated: { _ in },
                 readRecent: { [:] }
             )
@@ -1098,7 +1098,7 @@ final class TSAccessTests: XCTestCase {
         let model = HubViewModel(
             host: host,
             onSyncTailnet: { syncCalls += 1 },
-            onOpenPeer: { _ in },
+            onOpenPeer: { _, _ in },
             onPeersUpdated: { _ in },
             readRecent: { [:] }
         )
@@ -1134,7 +1134,7 @@ final class TSAccessTests: XCTestCase {
                 if modelRef?.discovering == true { sawDiscoveringTrue = true }
                 if modelRef?.discoveryError == nil { sawNilErrorDuringSync = true }
             },
-            onOpenPeer: { _ in },
+            onOpenPeer: { _, _ in },
             onPeersUpdated: { _ in },
             readRecent: { [:] }
         )
@@ -1171,7 +1171,7 @@ final class TSAccessTests: XCTestCase {
                 syncCalls += 1
                 if modelRef?.discovering == true { sawDiscoveringTrue = true }
             },
-            onOpenPeer: { _ in },
+            onOpenPeer: { _, _ in },
             onPeersUpdated: { _ in },
             readRecent: { [:] }
         )
@@ -1584,6 +1584,7 @@ final class WakeOnLANTests: XCTestCase {
         let peer = DesktopPeer(
             id: "node-studio",
             name: "Mac Studio",
+            os: "macOS",
             available: true,
             deviceType: "desktop",
             url: URL(string: "https://mac-studio.tailnet.ts.net:7443"),
@@ -1611,6 +1612,7 @@ final class WakeOnLANTests: XCTestCase {
         let relayPeer = DesktopPeer(
             id: "node-mini",
             name: "Mac mini",
+            os: "macOS",
             available: true,
             url: URL(string: "https://mac-mini.tailnet.ts.net:7443"),
             lan: [
@@ -1811,7 +1813,7 @@ final class WakeOnLANTests: XCTestCase {
         let lan = LANInterface(
             name: "en0", mac: "10:20:30:40:50:60", ip: "192.168.1.10", broadcast: "192.168.1.255",
             subnet: "192.168.1.0/24")
-        let peer = DesktopPeer(id: "node-1", name: "Host1", available: true, lan: [lan])
+        let peer = DesktopPeer(id: "node-1", name: "Host1", os: "macOS", available: true, lan: [lan])
 
         for i in 0..<20 {
             group.enter()
