@@ -507,6 +507,76 @@ final class TemporaryVirtualDisplayTests: XCTestCase {
         XCTAssertFalse(host.hasVirtual)
     }
 
+    // MARK: Quitting
+
+    // Exiting with a virtual display can leave a closed MacBook's external display black.
+    func testQuittingRemovesDisplayFirstAndKeepsSetting() async throws {
+        let host = try makeHost()
+        try await host.add(width: 1600, height: 1000)
+        XCTAssertTrue(host.displays.needsRemovalBeforeQuit)
+        var finished = false
+        let quit = Task {
+            await host.displays.removeVirtualBeforeQuit()
+            finished = true
+        }
+        await host.clock.settle()
+        XCTAssertFalse(host.hasVirtual)
+        XCTAssertFalse(finished, "macOS still has to rearrange the desktop")
+        await host.clock.advance(seconds: 2)
+        XCTAssertTrue(finished)
+        await quit.value
+        XCTAssertFalse(host.displays.needsRemovalBeforeQuit)
+
+        XCTAssertEqual(host.savedSize, [1600, 1000])
+        try await host.restart()
+        XCTAssertEqual(host.size, [1600, 1000])
+    }
+
+    // Removing the last display notifies the app, which would otherwise create another one.
+    func testNothingCreatesDisplayWhileQuitting() async throws {
+        let host = try makeHost()
+        host.system.hasPhysical = false
+        try await host.add(temporary: true)
+        let quit = Task { await host.displays.removeVirtualBeforeQuit() }
+        await host.clock.settle()
+        try? await host.displays.ensureHeadlessDisplay()
+        let response = try await host.add(temporary: true)
+        XCTAssertEqual(response.status, 409)
+        XCTAssertFalse(host.hasVirtual)
+        await host.clock.advance(seconds: 2)
+        await quit.value
+    }
+
+    func testQuittingGivesUpWhenDisplayListIsUnreadable() async throws {
+        let host = try makeHost()
+        try await host.add(temporary: true)
+        host.system.isReadable = false
+        var finished = false
+        let quit = Task {
+            await host.displays.removeVirtualBeforeQuit()
+            finished = true
+        }
+        await host.clock.advance(seconds: 10)
+        XCTAssertTrue(finished)
+        await quit.value
+    }
+
+    func testDisplayStillBeingCreatedIsRemovedBeforeQuitting() async throws {
+        let host = try makeHost()
+        host.system.holdApply()
+        let creation = Task { try await host.add(temporary: true) }
+        await host.clock.settle()
+        XCTAssertTrue(host.displays.needsRemovalBeforeQuit)
+        let quit = Task { await host.displays.removeVirtualBeforeQuit() }
+        await host.clock.settle()
+        host.system.releaseApply()
+        let response = try await creation.value
+        XCTAssertEqual(response.status, 409)
+        await host.clock.advance(seconds: 10)
+        await quit.value
+        XCTAssertFalse(host.hasVirtual)
+    }
+
     // MARK: Existing session handling
 
     func testLastViewerStillResetsClipboardAndRestoresPhysicalMode() async throws {

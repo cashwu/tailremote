@@ -197,6 +197,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    private var quitTask: Task<Void, Never>?
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if quitTask != nil { return .terminateLater }
+        guard host.displays.needsRemovalBeforeQuit else { return .terminateNow }
+        quitTask = Task { [host] in
+            await host.displays.removeVirtualBeforeQuit()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         viewerWindows.closeAll()
         tailnetRecovery.stop()

@@ -84,6 +84,7 @@ final class PlatformDisplays {
     private var lastVirtualUse: ContinuousClock.Instant
     private var sessionCount = 0
     private var configuringVirtual = false
+    private var isQuitting = false
     private var settings = Settings()
     private var attemptedHeadlessDisplay = false
 
@@ -165,6 +166,24 @@ final class PlatformDisplays {
         virtual = nil
     }
 
+    var needsRemovalBeforeQuit: Bool { virtual != nil || configuringVirtual }
+
+    /// Removes the virtual display but keeps its setting, then waits for macOS to rearrange the desktop.
+    /// Exiting with the display still online can leave the external display of a closed MacBook black.
+    /// No virtual display can be created afterwards.
+    func removeVirtualBeforeQuit() async {
+        isQuitting = true
+        let id = virtualID
+        virtual = nil
+        for _ in 0..<50 {
+            let isOnline = id.map { system.onlineDisplays()?.contains($0) ?? true } ?? false
+            guard configuringVirtual || isOnline else { break }
+            try? await clock.sleep(for: .milliseconds(100))
+        }
+        // The display leaves the list before macOS has finished reconfiguring the others.
+        try? await clock.sleep(for: .seconds(1))
+    }
+
     /// Call whenever the number of remote sessions may have changed.
     func sessionCountChanged(_ count: Int) {
         // Closing an unknown session reports zero again. Only a viewer that leaves restarts the idle time.
@@ -201,10 +220,11 @@ final class PlatformDisplays {
         guard (1...limit).contains(spec.width), (1...limit).contains(spec.height) else {
             throw PlatformError("Display dimensions must be between 1 and \(limit) pixels per side.")
         }
-        guard !configuringVirtual else { throw Self.changeInProgress }
+        guard !configuringVirtual, !isQuitting else { throw Self.changeInProgress }
         configuringVirtual = true
         defer { configuringVirtual = false }
         let monitor = try await system.applyVirtual(spec, to: virtual?.monitor)
+        guard !isQuitting else { throw Self.changeInProgress }
         if virtual == nil {
             // Callers make it permanent only after it is in the settings, so a failed write leaves no
             // display that nothing would remove.

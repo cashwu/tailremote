@@ -141,10 +141,7 @@
                 }
             #endif
             if args.contains("--ui-quit") {
-                menu(delegate, "menu.quit")
-                let button = alertButton("menu.quit")
-                log("[ui-quit] confirming")
-                button.performClick(nil)
+                await confirmQuitWithVirtualDisplay(delegate)
                 return
             }
             menu(delegate, "menu.open")
@@ -169,6 +166,25 @@
             AppLanguage.shared.overrideCode = savedLang
             log("[ui-test] terminating cleanly")
             NSApp.terminate(nil)
+        }
+
+        private static func confirmQuitWithVirtualDisplay(_ delegate: AppDelegate) async {
+            do { try await displays.setVirtual(width: 1728, height: 1117, hiDPI: true, temporary: true) } catch {
+                fail("quit-virtual-add: \(error)")
+            }
+            menu(delegate, "menu.quit")
+            let button = alertButton("menu.quit")
+            NotificationCenter.default.addObserver(
+                forName: NSApplication.willTerminateNotification, object: nil, queue: nil
+            ) { _ in
+                MainActor.assumeIsolated {
+                    check(displays.resolve("virtual") == nil, "quit-virtual-removed")
+                    log("[ui-quit] confirming")
+                }
+            }
+            // A click arrives from the run loop. Quitting inside this task would block the main queue,
+            // and the removal could never finish.
+            RunLoop.main.perform { MainActor.assumeIsolated { button.performClick(nil) } }
         }
 
         private static func awaitFocus(_ window: NSWindow) {
