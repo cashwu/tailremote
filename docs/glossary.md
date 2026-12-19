@@ -1,6 +1,6 @@
 # 術語表
 
-[連線視窗計畫](viewer.md) · [選單列計畫](menu-bar.md) · [待辦任務](task.md)
+[連線視窗計畫](viewer.md) · [選單列計畫](menu-bar.md) · [虛擬螢幕計畫](virtual-display.md) · [待辦任務](task.md)
 
 | 術語 | 定義 | 程式碼名稱 | 備註 |
 |---|---|---|---|
@@ -20,3 +20,8 @@
 | 視窗使用順序 | 每台裝置存活視窗的取得焦點順序，只留在記憶體 | `ViewerWindows` | WV-T1，與近期裝置名稱分開 |
 | SCTP 封包校驗 | CRC32C 計算時將位元組 8–11 視為零 | `sctp_packet_crc32c` | PF-T1，至少 12 bytes |
 | 探索快照 | 每次可用裝置回覆時，包含已回覆離線裝置的有序清單 | `PeerDiscovery.accumulate`、`onPartial` | PF-T2，同序依回覆順序 |
+| 虛擬螢幕 | TailRemote 以軟體建立的螢幕，一台主機最多一個 | `TVVirtualMonitor`、`isVirtual`、顯示器 ID `virtual` | VD-T1，README 既有用語。主視窗與新文件不用「虛擬顯示器」，現有網頁文字不改 |
+| 永久虛擬螢幕 | 寫入設定、重開後建回來的虛擬螢幕 | 設定鍵 `virtualDisplay` | VD-T1，從連線畫面或 CLI 建立 |
+| 暫時虛擬螢幕 | 不寫入設定、閒置後自動移除的虛擬螢幕 | `temporary`、`temporaryVirtualDisplays` | VD-T1，無螢幕時或從連線選單建立 |
+| 實體螢幕 | 不是虛擬螢幕，也不是系統預設無螢幕顯示器的螢幕 | `isVirtual`、`isPlaceholder` 皆非真 | VD-T1，含內建螢幕。介面文字稱「原本的螢幕」 |
+| 連線選單 | 裝置列「連線」旁的箭頭選單，選項為原本的螢幕或虛擬螢幕 | 選項為 `ViewerDisplay` | VD-T3，與選單列無關 |

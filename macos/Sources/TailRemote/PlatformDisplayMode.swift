@@ -30,11 +30,12 @@ struct PlatformDisplayMode {
 
     init?(dictionary dict: [String: Any]) {
         guard let idVal = JSONObject.int(dict, "id"), let id32 = Int32(exactly: idVal),
-              let width = JSONObject.int(dict, "width"),
-              let height = JSONObject.int(dict, "height"),
-              let pixelWidth = JSONObject.int(dict, "pixelWidth"),
-              let pixelHeight = JSONObject.int(dict, "pixelHeight"),
-              let refreshRate = JSONObject.double(dict, "refreshRate") else { return nil }
+            let width = JSONObject.int(dict, "width"),
+            let height = JSONObject.int(dict, "height"),
+            let pixelWidth = JSONObject.int(dict, "pixelWidth"),
+            let pixelHeight = JSONObject.int(dict, "pixelHeight"),
+            let refreshRate = JSONObject.double(dict, "refreshRate")
+        else { return nil }
         self.id = id32
         self.width = width
         self.height = height
@@ -54,15 +55,14 @@ struct PlatformDisplayMode {
         ]
     }
 
-    func matches(_ mode: CGDisplayMode) -> Bool {
-        width == mode.width && height == mode.height &&
-        pixelWidth == mode.pixelWidth && pixelHeight == mode.pixelHeight &&
-        abs(mode.refreshRate - refreshRate) < 0.01
+    func matches(_ mode: PlatformDisplayMode) -> Bool {
+        width == mode.width && height == mode.height && pixelWidth == mode.pixelWidth && pixelHeight == mode.pixelHeight
+            && abs(mode.refreshRate - refreshRate) < 0.01
     }
 
-    func restored(from modes: [CGDisplayMode]) -> CGDisplayMode? {
+    func restored(from modes: [PlatformDisplayMode]) -> PlatformDisplayMode? {
         let candidates = modes.filter(matches)
-        return candidates.first { $0.ioDisplayModeID == id } ?? candidates.first
+        return candidates.first { $0.id == id } ?? candidates.first
     }
 
     static func available(on display: CGDirectDisplayID) -> [CGDisplayMode] {
@@ -115,21 +115,24 @@ struct PlatformDisplayMode {
             }
         }
         appendIfValid(current)
-        for (mode, usable) in candidates where usable && isRefreshRateCompatible(mode.refreshRate, with: current.refreshRate) {
+        for (mode, usable) in candidates
+        where usable && isRefreshRateCompatible(mode.refreshRate, with: current.refreshRate) {
             appendIfValid(mode)
         }
         return result
     }
 
-    static func matching(on display: CGDirectDisplayID, current: CGDisplayMode,
-                         width: Int, height: Int, hiDPI: Bool) -> CGDisplayMode? {
+    static func matching(
+        on display: CGDirectDisplayID, current: CGDisplayMode,
+        width: Int, height: Int, hiDPI: Bool
+    ) -> CGDisplayMode? {
         let swap = swapsAxes(display: display, mode: current)
         let logicalWidth = swap ? height : width
         let logicalHeight = swap ? width : height
         let scale = hiDPI ? 2 : 1
         func fits(_ mode: CGDisplayMode) -> Bool {
-            mode.width == logicalWidth && mode.height == logicalHeight &&
-            mode.pixelWidth == mode.width * scale && mode.pixelHeight == mode.height * scale
+            mode.width == logicalWidth && mode.height == logicalHeight && mode.pixelWidth == mode.width * scale
+                && mode.pixelHeight == mode.height * scale
         }
         if fits(current) { return current }
         let candidates = available(on: display).filter { fits($0) && $0.isUsableForDesktopGUI() }
@@ -143,13 +146,17 @@ struct PlatformDisplayMode {
 
     static func set(_ mode: CGDisplayMode, on display: CGDirectDisplayID) throws {
         var config: CGDisplayConfigRef?
-        guard CGBeginDisplayConfiguration(&config) == .success else { throw PlatformError("Cannot configure displays.") }
+        guard CGBeginDisplayConfiguration(&config) == .success else {
+            throw PlatformError("Cannot configure displays.")
+        }
         let result = CGConfigureDisplayWithDisplayMode(config, display, mode, nil)
         guard result == .success else {
             CGCancelDisplayConfiguration(config)
             throw PlatformError("macOS could not set this display mode (\(result.rawValue)).")
         }
         let commit = CGCompleteDisplayConfiguration(config, .forSession)
-        guard commit == .success else { throw PlatformError("macOS could not apply this display mode (\(commit.rawValue)).") }
+        guard commit == .success else {
+            throw PlatformError("macOS could not apply this display mode (\(commit.rawValue)).")
+        }
     }
 }

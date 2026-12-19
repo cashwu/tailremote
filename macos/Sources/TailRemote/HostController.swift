@@ -12,7 +12,7 @@ final class HostController {
         }
         return "desktop"
     }()
-    let displays = PlatformDisplays()
+    let displays: PlatformDisplays
     let transfer = PlatformTransfer()
     let dropProbe = DropTargetProbe()
     private var deviceName: String { Host.current().localizedName ?? "Mac" }
@@ -21,15 +21,17 @@ final class HostController {
     var displayError: String?
     let directConfig = DirectNetworkConfig()
     let directError: String? = nil
+    private let clock: any DisplayClock
     private var restoreTask: Task<Void, Never>?
     lazy var media: MediaEngine = {
         let engine = MediaEngine()
         engine.onAllSessionsClosed = { [weak self] in
             self?.scheduleDisplayRestore()
         }
-        engine.onSessionCountChanged = { [weak self] _ in
+        engine.onSessionCountChanged = { [weak self] count in
             // Consent applies only to the current group of viewers.
             self?.transfer.setWatching(false)
+            self?.displays.sessionCountChanged(count)
         }
         transfer.onClipboardEvent = { [weak engine] json in
             engine?.broadcast(json)
@@ -37,17 +39,25 @@ final class HostController {
         return engine
     }()
 
+    /// Tests pass the same clock here and to `displays`.
+    init(displays: PlatformDisplays? = nil, clock: any DisplayClock = SystemDisplayClock()) {
+        self.displays = displays ?? PlatformDisplays(clock: clock)
+        self.clock = clock
+    }
+
     private func scheduleDisplayRestore() {
         restoreTask?.cancel()
-        restoreTask = Task { [weak self] in
+        restoreTask = Task { [weak self, clock] in
             // Virtual display teardown grace period.
-            try? await Task.sleep(for: .seconds(3))
+            try? await clock.sleep(for: .seconds(3))
             guard !Task.isCancelled, let self, self.media.sessionCount == 0 else { return }
             await self.displays.restorePhysicalModes()
         }
     }
 
-    func updateDirect(enabled: Bool? = nil, port: UInt16? = nil, rotateToken: Bool = false) async throws -> DirectNetworkConfig {
+    func updateDirect(enabled: Bool? = nil, port: UInt16? = nil, rotateToken: Bool = false) async throws
+        -> DirectNetworkConfig
+    {
         throw PlatformError("LAN / VPN is disabled in this macOS build.", status: 403)
     }
 
@@ -80,17 +90,20 @@ final class HostController {
                     "name": deviceName,
                     "platform": "macos",
                     "url": access?.url.absoluteString as Any,
-                    "sameDevice": req.local || (!req.direct && req.clientIP.map { access?.addresses.contains($0) == true } == true),
+                    "sameDevice": req.local
+                        || (!req.direct && req.clientIP.map { access?.addresses.contains($0) == true } == true),
                     "networkError": networkError as Any, "displayError": displayError as Any,
                     "screenRecording": permissions["screen"] ?? false,
                     "accessibility": permissions["control"] ?? false,
                     "launchAtLogin": SMAppService.mainApp.status == .enabled,
                     "connections": media.sessionCount, "sessions": await media.sessionSummaries(),
                     "displays": displays.list(),
+                    // Older hosts ignore `temporary` and save the display, so callers must check this first.
+                    "temporaryVirtualDisplays": true,
                     "codecs": media.supportedCodecs, "localSettings": req.local,
                     "update": ["current": AITroubleshoot.appVersion, "state": "idle"],
                     "direct": ["enabled": false, "listening": false, "addresses": []] as [String: Any],
-                    "lan": localLANs.map(\.dictionary)
+                    "lan": localLANs.map(\.dictionary),
                 ]
                 if !req.direct {
                     let wakeable = wakeablePeersPayload(localLANs: localLANs)
@@ -114,7 +127,9 @@ final class HostController {
                                 break
                             }
                         }
-                        let discovered = hasLocalMatch ? [] : ((try? await PeerDiscovery.discover(recent: [:], nodes: access?.peers)) ?? [])
+                        let discovered =
+                            hasLocalMatch
+                            ? [] : ((try? await PeerDiscovery.discover(recent: [:], nodes: access?.peers)) ?? [])
                         result = try await WakeOnLAN.wakeInterfaces(
                             targetInterfaces, onlinePeers: discovered, localDeviceName: deviceName, localLANs: localLANs
                         )
@@ -139,14 +154,16 @@ final class HostController {
                     PlatformPower.wakeDisplay()
                     let o = try JSONObject.decode(req.body)
                     guard let sdp = o["sdp"] as? String,
-                          let displayID = o["displayID"] as? String,
-                          let fps = JSONObject.int(o, "fps"),
-                          let audio = JSONObject.bool(o, "audio") else {
+                        let displayID = o["displayID"] as? String,
+                        let fps = JSONObject.int(o, "fps"),
+                        let audio = JSONObject.bool(o, "audio")
+                    else {
                         throw PlatformError("Invalid offer payload.", status: 400)
                     }
                     guard let display = displays.resolve(displayID) else {
                         throw PlatformError("This display is unavailable.", status: 404)
                     }
+                    displays.willConnect(to: display)
                     guard Self.supportedFrameRates.contains(fps) else {
                         throw PlatformError("Unsupported frame rate.", status: 400)
                     }
@@ -172,7 +189,9 @@ final class HostController {
                         guard directConfig.enabled, req.directToken == directConfig.token else {
                             throw PlatformError("Direct access has expired.", status: 401)
                         }
-                        guard let hostIP = DirectNetwork.resolveHostIP(hostHeader: req.hostHeader, clientIP: req.clientIP) else {
+                        guard
+                            let hostIP = DirectNetwork.resolveHostIP(hostHeader: req.hostHeader, clientIP: req.clientIP)
+                        else {
                             throw PlatformError("No active IPv4 interface available for Direct Network.", status: 500)
                         }
                         hostIPs = [hostIP]
@@ -218,7 +237,8 @@ final class HostController {
                     let targetDisplay: CGDirectDisplayID?
                     if action == "display" {
                         guard let requested = try JSONObject.optString(body, "displayId"),
-                              let resolved = displays.resolve(requested) else {
+                            let resolved = displays.resolve(requested)
+                        else {
                             throw PlatformError("Display not found.", status: 404)
                         }
                         targetDisplay = resolved
@@ -292,10 +312,12 @@ final class HostController {
                 } else if let files = payload["files"] as? [String] {
                     try transfer.setClipboardFiles(files)
                     if payload["paste"] as? Bool == true,
-                       let normX = JSONObject.double(payload, "x"),
-                       let normY = JSONObject.double(payload, "y"),
-                       normX.isFinite, normY.isFinite {
-                        let displayID = (payload["display"] as? String).flatMap { displays.resolve($0) } ?? CGMainDisplayID()
+                        let normX = JSONObject.double(payload, "x"),
+                        let normY = JSONObject.double(payload, "y"),
+                        normX.isFinite, normY.isFinite
+                    {
+                        let displayID =
+                            (payload["display"] as? String).flatMap { displays.resolve($0) } ?? CGMainDisplayID()
                         response = ["pasted": await dropProbe.pasteAt(normX: normX, normY: normY, displayID: displayID)]
                     } else {
                         response = [:] as [String: String]
@@ -306,11 +328,13 @@ final class HostController {
             case ("POST", "/api/displays"):
                 let v = try JSONObject.decode(req.body)
                 guard let width = JSONObject.int(v, "width"),
-                      let height = JSONObject.int(v, "height"),
-                      let hiDPI = JSONObject.bool(v, "hiDPI") else {
+                    let height = JSONObject.int(v, "height"),
+                    let hiDPI = JSONObject.bool(v, "hiDPI")
+                else {
                     throw PlatformError("Supply width, height and hiDPI.", status: 400)
                 }
-                try await displays.setVirtual(width: width, height: height, hiDPI: hiDPI)
+                let temporary = try JSONObject.optBool(v, "temporary") == true
+                try await displays.setVirtual(width: width, height: height, hiDPI: hiDPI, temporary: temporary)
                 displayError = nil
                 guard let id = displays.resolve("virtual"), let row = displays.row(id) else {
                     throw PlatformError("The virtual display is unavailable.", status: 500)
@@ -325,18 +349,22 @@ final class HostController {
                 if try JSONObject.optBool(mode, "restore") == true {
                     try await displays.restoreMode(id)
                 } else if let width = try JSONObject.optInt(mode, "width"),
-                          let height = try JSONObject.optInt(mode, "height"),
-                          let hiDPI = try JSONObject.optBool(mode, "hiDPI") {
+                    let height = try JSONObject.optInt(mode, "height"),
+                    let hiDPI = try JSONObject.optBool(mode, "hiDPI")
+                {
                     try await displays.match(id, width: width, height: height, hiDPI: hiDPI)
                 } else {
                     throw PlatformError("Supply width, height and hiDPI, or request restore.", status: 400)
                 }
                 await media.refreshDisplayGeometry(displayID: id)
-                guard let row = displays.row(id) else { throw PlatformError("This display is unavailable.", status: 404) }
+                guard let row = displays.row(id) else {
+                    throw PlatformError("This display is unavailable.", status: 404)
+                }
                 response = row
             case ("DELETE", let p) where p.hasPrefix("/api/displays/"):
                 let id = String(p.dropFirst("/api/displays/".count))
-                guard displays.list().contains(where: { $0["isVirtual"] as? Bool == true && $0["id"] as? String == id }) else {
+                guard displays.list().contains(where: { $0["isVirtual"] as? Bool == true && $0["id"] as? String == id })
+                else {
                     throw PlatformError("Virtual display not found.", status: 404)
                 }
                 try displays.removeVirtual()
@@ -363,15 +391,17 @@ final class HostController {
             .compactMap { entry -> [String: Any]? in
                 let node = peersByID[entry.id]
                 guard node?.Online != true else { return nil }
-                guard let matched = entry.lan.first(where: {
-                    WakeOnLAN.matchesSubnet(interfaces: localLANs, subnet: $0.subnet, ip: $0.ip)
-                }) else { return nil }
+                guard
+                    let matched = entry.lan.first(where: {
+                        WakeOnLAN.matchesSubnet(interfaces: localLANs, subnet: $0.subnet, ip: $0.ip)
+                    })
+                else { return nil }
                 var item: [String: Any] = [
                     "id": entry.id,
                     "name": entry.name,
                     "mac": matched.mac,
                     "broadcast": matched.broadcast,
-                    "subnet": matched.subnet
+                    "subnet": matched.subnet,
                 ]
                 if let dt = entry.deviceType, !dt.isEmpty { item["deviceType"] = dt }
                 if let rawLastSeen = node?.LastSeen, PeerDiscovery.parseRFC3339(rawLastSeen) != nil {
