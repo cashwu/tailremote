@@ -7,6 +7,12 @@
         // Retain the scheduled timers so dropping a reference without invalidating it fails smoke.
         private static var pollingTimers: [Timer] = []
 
+        // In memory and in a temporary file, so no test changes the desktop or the user's saved display.
+        private static let displaySystem = FakeDisplaySystem()
+        private static let displaySettings = FileManager.default.temporaryDirectory
+            .appendingPathComponent("TailRemote-displays-\(UUID()).json")
+        static let displays = PlatformDisplays(settingsURL: displaySettings, system: displaySystem)
+
         static func trackPolling(_ timers: [Timer]) {
             pollingTimers.removeAll { !$0.isValid }
             pollingTimers.append(contentsOf: timers)
@@ -114,7 +120,7 @@
             pump(0.05)
         }
 
-        static func run(delegate: AppDelegate, args: [String]) {
+        static func run(delegate: AppDelegate, args: [String]) async {
             check(delegate.mainWindow == nil && NSApp.activationPolicy() == .accessory, "cold launch")
             #if TAILREMOTE_UI_TEST
                 if ViewerHarness.enabled {
@@ -141,6 +147,8 @@
 
             if args.contains("--ui-smoke") {
                 runSmoke(delegate)
+                await checkVirtualDisplayCard(delegate)
+                log("[ui-smoke] PASS")
             }
             if args.contains("--ui-fuzz") {
                 var seed: UInt64 = 0x5441494C52454D31
@@ -331,8 +339,110 @@
             pump(0.03)
             check(win.isVisible, "smoke-reopen")
             checkInvariants(win, "smoke-reopen-bounds")
+        }
 
-            log("[ui-smoke] PASS")
+        private static func checkVirtualDisplayCard(_ delegate: AppDelegate) async {
+            guard let ctrl = delegate.mainWindow, let win = ctrl.window,
+                let vc = win.contentViewController as? HubViewController
+            else { fail("virtual-init") }
+            let model = ctrl.model
+            let card = vc.virtualDisplayCard
+            let savedCount = model.sessionCount
+            defer {
+                model.sessionCount = savedCount
+                displaySystem.hasPhysical = true
+                try? FileManager.default.removeItem(at: displaySettings)
+            }
+
+            func add() async {
+                do { try await displays.setVirtual(width: 1728, height: 1117, hiDPI: true, temporary: false) } catch {
+                    fail("virtual-add: \(error)")
+                }
+                model.refreshLocal()
+                win.layoutIfNeeded()
+                check(!card.view.isHidden && card.view.frame.height > 40, "virtual-card")
+                check(card.text.last?.contains("1728 × 1117") == true, "virtual-size: \(card.text)")
+                checkInvariants(win, "virtual-bounds")
+            }
+            /// Presses the card's button and returns the dialog that must appear.
+            func ask(_ message: String) -> NSWindow {
+                check(card.removeButton.accessibilityPerformPress(), "virtual-press")
+                return dialog(message)
+            }
+            func dialog(_ message: String) -> NSWindow {
+                guard let alert = NSApp.windows.first(where: { $0.isVisible && $0.level == .floating }) else {
+                    fail("virtual-dialog \(message)")
+                }
+                awaitFocus(alert)
+                check(shows(AppLanguage.t(message), in: alert.contentView), message)
+                check(alertButton("alert.cancel").keyEquivalent == "\r", "virtual-default")
+                check(alertButton("virtual.remove").keyEquivalent.isEmpty, "virtual-remove-shortcut")
+                return alert
+            }
+            func settle() {
+                pump(0.05)
+                win.layoutIfNeeded()
+            }
+            func checkKept(_ name: String) {
+                settle()
+                check(displays.resolve("virtual") != nil && !card.view.isHidden, "virtual-kept \(name)")
+            }
+            func checkRemoved(_ name: String) {
+                settle()
+                check(displays.resolve("virtual") == nil && card.view.isHidden, "virtual-removed \(name)")
+                check(!NSApp.windows.contains { $0.isVisible && $0.level == .floating }, "virtual-quiet \(name)")
+            }
+
+            model.refreshLocal()
+            check(card.view.isHidden, "virtual-none")
+
+            for ready in [false, true] {
+                await add()
+                model.performBatch {
+                    model.screenRecording = ready
+                    model.accessibility = ready
+                }
+                win.layoutIfNeeded()
+                check(!card.view.isHidden && vc.shareCard.isHidden == !ready, "virtual-permissions")
+                check(card.removeButton.accessibilityPerformPress(), "virtual-press")
+                checkRemoved("at once")
+            }
+
+            for (sessions, hasPhysical, message) in [
+                (1, true, "virtual.removeDisconnects"), (1, false, "virtual.removeNoDisplay"),
+            ] {
+                model.sessionCount = { sessions }
+                displaySystem.hasPhysical = hasPhysical
+                await add()
+                for input in ["", "\r", "\u{1b}"] {
+                    let alert = ask(message)
+                    if input.isEmpty {
+                        alertButton("alert.cancel").performClick(nil)
+                    } else {
+                        key(input, input == "\r" ? 36 : 53, in: alert, modifiers: [])
+                    }
+                    checkKept(input.debugDescription)
+                    check(!alert.isVisible, "virtual-cancel")
+                }
+                _ = ask(message)
+                alertButton("virtual.remove").performClick(nil)
+                checkRemoved(message)
+            }
+
+            displaySystem.hasPhysical = true
+            await add()
+            _ = ask("virtual.removeDisconnects")
+            displaySystem.hasPhysical = false
+            alertButton("virtual.remove").performClick(nil)
+            checkKept("unplugged")
+            _ = dialog("virtual.removeNoDisplay")
+            alertButton("virtual.remove").performClick(nil)
+            checkRemoved("unplugged")
+        }
+
+        private static func shows(_ text: String, in view: NSView?) -> Bool {
+            guard let view else { return false }
+            return (view as? NSTextField)?.stringValue == text || view.subviews.contains { shows(text, in: $0) }
         }
 
         private static func runFuzz(_ delegate: AppDelegate, seed: UInt64, steps: Int) {

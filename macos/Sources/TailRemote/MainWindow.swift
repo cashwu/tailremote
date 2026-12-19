@@ -32,6 +32,7 @@ final class HubViewController: NSViewController {
     let shareCard = HubTheme.makeCard(cornerRadius: 14, hasShadow: true)
     let tailscaleCard = TailscaleShareCard()
     let directCard = DirectShareCard()
+    let virtualDisplayCard = VirtualDisplayCard()
 
     // Devices section
     private let devicesTitleLabel = HubTheme.makeLabel("", size: 12, weight: .semibold, color: Latte.subtext0)
@@ -40,13 +41,15 @@ final class HubViewController: NSViewController {
     private let emptyIconView = NSImageView()
     private let emptyTitleLabel = HubTheme.makeLabel("", size: 14, weight: .semibold, singleLine: true)
     private let emptySubtitleLabel = HubTheme.makeLabel("", size: 12.5, color: Latte.subtext0, singleLine: false)
-    private let emptyAICopyButton = ModernButton(variant: .secondary, compact: true, title: AppLanguage.shared.t("ai.copy"))
+    private let emptyAICopyButton = ModernButton(
+        variant: .secondary, compact: true, title: AppLanguage.shared.t("ai.copy"))
     let peersCard = HubTheme.makeCard(cornerRadius: 14, hasShadow: true)
     private let peersStack = HubTheme.makeStack(orientation: .vertical, alignment: .width, spacing: 0)
 
     // Footer
     private let footerBar = ThemedView(style: .footerBar)
-    private let versionLabel = HubTheme.makeLabel("v\(AITroubleshoot.appVersion)", size: 12, weight: .medium, monospaced: true, color: Latte.subtext0)
+    private let versionLabel = HubTheme.makeLabel(
+        "v\(AITroubleshoot.appVersion)", size: 12, weight: .medium, monospaced: true, color: Latte.subtext0)
     private let displayErrorLabel = HubTheme.makeLabel("", size: 12, color: Latte.red)
     private let remoteUnlockCheckbox = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     private let launchAtLoginCheckbox = NSButton(checkboxWithTitle: "", target: nil, action: nil)
@@ -100,12 +103,14 @@ final class HubViewController: NSViewController {
         directTabBtn.control.isHidden = true
         titlebarTabsContainer.layer?.cornerRadius = 8
         titlebarTabsContainer.layer?.cornerCurve = .continuous
-        let tabsStack = HubTheme.makeStack([tailscaleTabBtn.control, directTabBtn.control], orientation: .horizontal, alignment: .centerY, spacing: 2)
+        let tabsStack = HubTheme.makeStack(
+            [tailscaleTabBtn.control, directTabBtn.control], orientation: .horizontal, alignment: .centerY, spacing: 2)
         titlebarTabsContainer.addSubview(tabsStack)
         tabsStack.pinEdges(to: titlebarTabsContainer, inset: 2)
 
         // Status pill
-        let statusStack = HubTheme.makeStack([statusDot, statusLabel], orientation: .horizontal, alignment: .centerY, spacing: 6)
+        let statusStack = HubTheme.makeStack(
+            [statusDot, statusLabel], orientation: .horizontal, alignment: .centerY, spacing: 6)
         statusPill.addSubview(statusStack)
         statusStack.pinEdges(to: statusPill, horizontal: 10, vertical: 5)
 
@@ -126,9 +131,10 @@ final class HubViewController: NSViewController {
             titlebarTabsContainer.centerXAnchor.constraint(equalTo: titlebarBar.centerXAnchor),
             titlebarTabsContainer.centerYAnchor.constraint(equalTo: titlebarBar.centerYAnchor),
 
-            statusPill.leadingAnchor.constraint(greaterThanOrEqualTo: titlebarTabsContainer.trailingAnchor, constant: 8),
+            statusPill.leadingAnchor.constraint(
+                greaterThanOrEqualTo: titlebarTabsContainer.trailingAnchor, constant: 8),
             statusPill.trailingAnchor.constraint(equalTo: titlebarBar.trailingAnchor, constant: -13),
-            statusPill.centerYAnchor.constraint(equalTo: titlebarBar.centerYAnchor)
+            statusPill.centerYAnchor.constraint(equalTo: titlebarBar.centerYAnchor),
         ])
 
         // 2. ScrollView & Body
@@ -150,11 +156,14 @@ final class HubViewController: NSViewController {
         permissionsBanner = PermissionsBanner(
             onToggle: { [weak self] in self?.model.permissionsExpanded.toggle() },
             onRequestPermission: { [weak self] kind in self?.model.requestPermission(kind) })
-        let shareCardContent = HubTheme.makeStack([tailscaleCard.view, directCard.view], orientation: .vertical, alignment: .width, spacing: 0)
+        let shareCardContent = HubTheme.makeStack(
+            [tailscaleCard.view, directCard.view], orientation: .vertical, alignment: .width, spacing: 0)
         shareCard.addSubview(shareCardContent)
         shareCardContent.pinEdges(to: shareCard, inset: 16)
 
-        let shareSection = HubTheme.makeStack([shareTitleLabel, permissionsBanner.view, shareCard], orientation: .vertical, alignment: .width, spacing: 9)
+        let shareSection = HubTheme.makeStack(
+            [shareTitleLabel, permissionsBanner.view, shareCard, virtualDisplayCard.view], orientation: .vertical,
+            alignment: .width, spacing: 9)
         bodyStack.addArrangedSubview(shareSection)
 
         // Devices section
@@ -164,7 +173,9 @@ final class HubViewController: NSViewController {
         devicesSpinner.isHidden = true
         devicesTitleLabel.setContentHuggingPriority(.required, for: .horizontal)
 
-        let devicesHeader = HubTheme.makeStack([devicesTitleLabel, devicesSpinner, HubTheme.makeSpacer(priority: .init(1))], orientation: .horizontal, alignment: .centerY, spacing: 6)
+        let devicesHeader = HubTheme.makeStack(
+            [devicesTitleLabel, devicesSpinner, HubTheme.makeSpacer(priority: .init(1))], orientation: .horizontal,
+            alignment: .centerY, spacing: 6)
 
         emptyIconView.translatesAutoresizingMaskIntoConstraints = false
         emptyIconView.contentTintColor = Latte.subtext0
@@ -173,15 +184,19 @@ final class HubViewController: NSViewController {
         emptySubtitleLabel.preferredMaxLayoutWidth = 380
         emptyAICopyButton.isHidden = true
         emptyAICopyButton.onClick = { [weak self] in self?.model.copyTroubleshootingForAI(.discovery) }
-        let emptyTextStack = HubTheme.makeStack([emptyTitleLabel, emptySubtitleLabel, emptyAICopyButton], orientation: .vertical, alignment: .leading, spacing: 6)
-        let emptyRow = HubTheme.makeStack([emptyIconView, emptyTextStack], orientation: .horizontal, alignment: .centerY, spacing: 14)
+        let emptyTextStack = HubTheme.makeStack(
+            [emptyTitleLabel, emptySubtitleLabel, emptyAICopyButton], orientation: .vertical, alignment: .leading,
+            spacing: 6)
+        let emptyRow = HubTheme.makeStack(
+            [emptyIconView, emptyTextStack], orientation: .horizontal, alignment: .centerY, spacing: 14)
         emptyCard.addSubview(emptyRow)
         emptyRow.pinEdges(to: emptyCard, inset: 16)
 
         peersCard.addSubview(peersStack)
         peersStack.pinEdges(to: peersCard)
 
-        let devicesSection = HubTheme.makeStack([devicesHeader, emptyCard, peersCard], orientation: .vertical, alignment: .width, spacing: 9)
+        let devicesSection = HubTheme.makeStack(
+            [devicesHeader, emptyCard, peersCard], orientation: .vertical, alignment: .width, spacing: 9)
         bodyStack.addArrangedSubview(devicesSection)
 
         // 3. Footer Divider & Footer Bar
@@ -193,20 +208,24 @@ final class HubViewController: NSViewController {
 
         displayErrorLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
-        for (cb, action) in [(remoteUnlockCheckbox, #selector(toggleRemoteUnlock(_:))), (launchAtLoginCheckbox, #selector(toggleLaunchAtLogin(_:)))] {
+        for (cb, action) in [
+            (remoteUnlockCheckbox, #selector(toggleRemoteUnlock(_:))),
+            (launchAtLoginCheckbox, #selector(toggleLaunchAtLogin(_:))),
+        ] {
             cb.target = self
             cb.action = action
             cb.translatesAutoresizingMaskIntoConstraints = false
             cb.setContentHuggingPriority(.required, for: .horizontal)
         }
 
-        let footerStack = HubTheme.makeStack([
-            versionLabel,
-            displayErrorLabel,
-            HubTheme.makeSpacer(),
-            remoteUnlockCheckbox,
-            launchAtLoginCheckbox
-        ], orientation: .horizontal, alignment: .centerY, spacing: 12)
+        let footerStack = HubTheme.makeStack(
+            [
+                versionLabel,
+                displayErrorLabel,
+                HubTheme.makeSpacer(),
+                remoteUnlockCheckbox,
+                launchAtLoginCheckbox,
+            ], orientation: .horizontal, alignment: .centerY, spacing: 12)
         footerBar.addSubview(footerStack)
         footerStack.pinEdges(to: footerBar, horizontal: 18, vertical: 12)
 
@@ -222,7 +241,7 @@ final class HubViewController: NSViewController {
 
             footerBar.leadingAnchor.constraint(equalTo: rootView.leadingAnchor),
             footerBar.trailingAnchor.constraint(equalTo: rootView.trailingAnchor),
-            footerBar.bottomAnchor.constraint(equalTo: rootView.bottomAnchor)
+            footerBar.bottomAnchor.constraint(equalTo: rootView.bottomAnchor),
         ])
     }
 
@@ -240,9 +259,13 @@ final class HubViewController: NSViewController {
             return await self.model.setDirectPort(port)
         }
 
+        virtualDisplayCard.removeButton.onClick = { [weak self] in self?.model.removeVirtualDisplay() }
+
         model.onChange = { [weak self] state in self?.render(state) }
 
-        let langObs = NotificationCenter.default.addObserver(forName: AppLanguage.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
+        let langObs = NotificationCenter.default.addObserver(
+            forName: AppLanguage.didChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.render(self.model.makeState())
@@ -269,7 +292,8 @@ final class HubViewController: NSViewController {
         let ready = online && permissionsReady
         // Permissions only matter for being controlled; connecting out still works, so no pending pill.
         statusPill.isHidden = online && !permissionsReady
-        statusLabel.stringValue = !online
+        statusLabel.stringValue =
+            !online
             ? lang.t("status.offline")
             : (!permissionsReady
                 ? lang.t("status.setupNeeded")
@@ -297,6 +321,9 @@ final class HubViewController: NSViewController {
                 directCard.update(state: state, lang: lang)
             }
         }
+
+        // Removing a display needs no permission, so this stays available during setup.
+        virtualDisplayCard.update(display: state.virtualDisplay, lang: lang)
 
         // Devices section
         devicesTitleLabel.stringValue = lang.t("devices.title")
@@ -336,14 +363,16 @@ final class HubViewController: NSViewController {
 
         let checkboxAttrs: [NSAttributedString.Key: Any] = [
             .font: NSFont.systemFont(ofSize: 12.5),
-            .foregroundColor: Latte.subtext0
+            .foregroundColor: Latte.subtext0,
         ]
-        remoteUnlockCheckbox.attributedTitle = NSAttributedString(string: lang.t("footer.remoteUnlock"), attributes: checkboxAttrs)
+        remoteUnlockCheckbox.attributedTitle = NSAttributedString(
+            string: lang.t("footer.remoteUnlock"), attributes: checkboxAttrs)
         remoteUnlockCheckbox.isHidden = !state.lockScreenAccess
         remoteUnlockCheckbox.state = state.lockScreenAccess ? .on : .off
         remoteUnlockCheckbox.toolTip = lang.t("footer.remoteUnlockHelp")
 
-        launchAtLoginCheckbox.attributedTitle = NSAttributedString(string: lang.t("footer.launchAtLogin"), attributes: checkboxAttrs)
+        launchAtLoginCheckbox.attributedTitle = NSAttributedString(
+            string: lang.t("footer.launchAtLogin"), attributes: checkboxAttrs)
         launchAtLoginCheckbox.state = state.launchAtLogin ? .on : .off
 
         notifyDesiredHeight()

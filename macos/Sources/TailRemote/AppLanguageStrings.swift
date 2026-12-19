@@ -77,6 +77,12 @@ extension AppLanguage {
         share.copyLink
         tailscale.httpsRequired
         tailscale.openConsole
+        virtual.size
+        virtual.remove
+        virtual.removeTitle
+        virtual.removeDisconnects
+        virtual.removeNoDisplay
+        virtual.removeFailed
         direct.title
         direct.active
         direct.inactive
@@ -162,6 +168,12 @@ extension AppLanguage {
             Copy Link
             Enable HTTPS Certificates in Tailscale Admin
             Open Console
+            Virtual display · {width} × {height}
+            Remove
+            Remove the virtual display?
+            Remote sessions viewing the virtual display will disconnect. After reconnecting, they will use another display.
+            No physical display is connected, so remote devices will have no screen to view. A virtual display won’t be created automatically until you reopen TailRemote, or connect a display and unplug it again.
+            Could not remove the virtual display
             Direct Network
             All interfaces active · choose an address to share
             Also allow Wi-Fi, EasyTier, NetBird, or WireGuard
@@ -246,6 +258,12 @@ extension AppLanguage {
             複製連結
             請在 Tailscale 控制台開啟 HTTPS 憑證
             開啟控制台
+            虛擬螢幕 · {width} × {height}
+            移除
+            移除虛擬螢幕？
+            正在看虛擬螢幕的連線會中斷，重新連線後改用其他螢幕。
+            目前沒有實體螢幕，移除後遠端看不到畫面。重開 TailRemote，或重新接上再拔除螢幕前，不會自動建立虛擬螢幕。
+            無法移除虛擬螢幕
             直連網路
             所有介面已啟用 · 選擇要分享的位址
             同時支援 Wi-Fi、EasyTier、NetBird 或 WireGuard

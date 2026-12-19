@@ -25,7 +25,7 @@ enum TailRemoteApp {
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
-    private let host = HostController()
+    private let host = makeHost()
     var statusItem: NSStatusItem!
     private var server: HostHTTPServer!
     private var startupError: String?
@@ -36,6 +36,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var recent: [String: String] {
         get { UserDefaults.standard.dictionary(forKey: "RecentDesktopNames") as? [String: String] ?? [:] }
         set { UserDefaults.standard.set(newValue, forKey: "RecentDesktopNames") }
+    }
+
+    private static func makeHost() -> HostController {
+        #if !TAILREMOTE_RELEASE_APP || TAILREMOTE_UI_TEST
+            if UITestHarness.isEnabled(CommandLine.arguments) {
+                return HostController(displays: UITestHarness.displays)
+            }
+        #endif
+        return HostController()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -104,7 +113,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                         fputs("[ui-test] server failed\n", stderr)
                         exit(1)
                     }
-                    UITestHarness.run(delegate: self, args: CommandLine.arguments)
+                    await UITestHarness.run(delegate: self, args: CommandLine.arguments)
                 }
                 return
             }

@@ -11,6 +11,7 @@ struct HubState: Equatable {
     let remoteURL: String?
     let networkError: String?
     let displayError: String?
+    let virtualDisplay: HubViewModel.VirtualDisplay?
     let screenRecording: Bool
     let accessibility: Bool
     let launchAtLogin: Bool
@@ -54,6 +55,12 @@ final class HubViewModel {
     private let onPeersUpdated: ([DesktopPeer]) -> Void
     private let readRecent: () -> [String: String]
 
+    // Replaceable, because tests have no real sessions and cannot answer a dialog.
+    var sessionCount: () -> Int
+    var confirmVirtualRemoval: (VirtualRemovalWarning, _ remove: @escaping () -> Void) -> Void =
+        HubViewModel.presentVirtualRemovalConfirmation
+    var showVirtualRemovalError: (Error) -> Void = HubViewModel.presentVirtualRemovalError
+
     var onChange: ((HubState) -> Void)?
     private var batchDepth = 0
     private var pendingChange = false
@@ -69,6 +76,14 @@ final class HubViewModel {
     }
     var displayError: String? {
         didSet { if displayError != oldValue { notifyChange() } }
+    }
+    struct VirtualDisplay: Equatable {
+        let name: String
+        let width: Int
+        let height: Int
+    }
+    private(set) var virtualDisplay: VirtualDisplay? {
+        didSet { if virtualDisplay != oldValue { notifyChange() } }
     }
     var screenRecording = false {
         didSet { if screenRecording != oldValue { notifyChange() } }
@@ -204,6 +219,7 @@ final class HubViewModel {
         self.onOpenPeer = onOpenPeer
         self.onPeersUpdated = onPeersUpdated
         self.readRecent = readRecent
+        sessionCount = { host.media.sessionCount }
         refreshLocal()
     }
 
@@ -225,6 +241,7 @@ final class HubViewModel {
             remoteURL: remoteURL,
             networkError: networkError,
             displayError: displayError,
+            virtualDisplay: virtualDisplay,
             screenRecording: screenRecording,
             accessibility: accessibility,
             launchAtLogin: launchAtLogin,
@@ -276,12 +293,13 @@ final class HubViewModel {
             remoteURL = host.access?.url.absoluteString
             networkError = host.networkError
             displayError = host.displayError
+            refreshVirtualDisplay()
             let perms = PlatformPermissions.status()
             screenRecording = perms["screen"] ?? false
             accessibility = perms["control"] ?? false
             launchAtLogin = SMAppService.mainApp.status == .enabled
             lockScreenAccess = PrivilegedDaemonService.isEnabled
-            connections = host.media.sessionCount
+            connections = sessionCount()
             if !directInFlight {
                 directEnabled = host.directConfig.enabled
             }
@@ -294,6 +312,68 @@ final class HubViewModel {
                 selectedDirectAddress = ifaces.first?.address ?? ""
             }
         }
+    }
+
+    enum VirtualRemovalWarning {
+        case disconnectsViewers
+        /// Covers connected viewers as well, so it never needs a second question.
+        case leavesNoDisplay
+    }
+
+    private func refreshVirtualDisplay() {
+        guard let id = host.displays.resolve("virtual"), let size = host.displays.virtualSize,
+            let name = host.displays.row(id)?["name"] as? String
+        else {
+            virtualDisplay = nil
+            return
+        }
+        virtualDisplay = VirtualDisplay(name: name, width: size.width, height: size.height)
+    }
+
+    /// Removes the virtual display at once when that affects nobody, otherwise asks first.
+    func removeVirtualDisplay() { removeVirtualDisplay(confirmed: nil) }
+
+    // Everything is read again here, because displays and viewers can change while the dialog is open.
+    private func removeVirtualDisplay(confirmed: VirtualRemovalWarning?) {
+        defer { refreshVirtualDisplay() }
+        guard host.displays.resolve("virtual") != nil else { return }
+        let warning: VirtualRemovalWarning? =
+            !host.displays.hasPhysicalDisplay ? .leavesNoDisplay : sessionCount() > 0 ? .disconnectsViewers : nil
+        if let warning, confirmed != warning, confirmed != .leavesNoDisplay {
+            confirmVirtualRemoval(warning) { [weak self] in self?.removeVirtualDisplay(confirmed: warning) }
+            return
+        }
+        do { try host.displays.removeVirtual() } catch { showVirtualRemovalError(error) }
+    }
+
+    private static func presentVirtualRemovalConfirmation(
+        _ warning: VirtualRemovalWarning, remove: @escaping () -> Void
+    ) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = AppLanguage.t("virtual.removeTitle")
+        switch warning {
+        case .disconnectsViewers: alert.informativeText = AppLanguage.t("virtual.removeDisconnects")
+        case .leavesNoDisplay: alert.informativeText = AppLanguage.t("virtual.removeNoDisplay")
+        }
+        alert.addButton(withTitle: AppLanguage.t("alert.cancel")).keyEquivalent = "\r"
+        alert.addButton(withTitle: AppLanguage.t("virtual.remove")).keyEquivalent = ""
+        NonModalAlert.present(
+            alert, tag: "virtual-display-remove", cancelOnEscape: true,
+            onResponse: { response in
+                if response == .alertSecondButtonReturn { remove() }
+            })
+    }
+
+    private static func presentVirtualRemovalError(_ error: Error) {
+        NonModalAlert.presentError(
+            tag: "virtual-display-remove-failed",
+            title: AppLanguage.t("virtual.removeFailed"),
+            summary: error.localizedDescription,
+            context: "Remove virtual display",
+            rawError: error.localizedDescription,
+            status: "virtual display kept"
+        )
     }
 
     private var viewingEpoch: UInt64 = 0
